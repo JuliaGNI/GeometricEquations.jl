@@ -17,7 +17,7 @@ const NON_PUBLIC_QUALIFIED = (
 # self-qualified accesses.
 test_explicit_imports(
     GeometricEquations;
-    # the package relies on `using GeometricBase` throughout
+    # the package relies on `using GeometricBase` (and `Parameters`, `Random` in `Tests`)
     no_implicit_imports = false,
     all_explicit_imports_are_public = (; ignore = NON_PUBLIC_IMPORTS),
     all_qualified_accesses_are_public = (; ignore = NON_PUBLIC_QUALIFIED)
