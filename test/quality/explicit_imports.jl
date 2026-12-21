@@ -2,15 +2,23 @@ using ExplicitImports
 using GeometricEquations
 using Test
 
-# Stale explicit imports, names imported from or qualified through a module that does not own
-# them, and self-qualified accesses.
+const NON_PUBLIC_IMPORTS = (
+    :Callable,              # Base
+    :AbstractStateVariable  # GeometricBase
+)
+
+const NON_PUBLIC_QUALIFIED = (
+    :AbstractCartesianIndex, # Base
+    :BitInteger              # Base
+)
+
+# Stale explicit imports, imports and qualified accesses through non-owning modules,
+# non-public imports and qualified accesses outside the allowlists above, and
+# self-qualified accesses.
 test_explicit_imports(
     GeometricEquations;
-    # the package relies on `using` of its dependencies throughout
+    # the package relies on `using GeometricBase` (and `Parameters`, `Random` in `Tests`)
     no_implicit_imports = false,
-    # several imported names are not public in their owner (GeometricBase, and `Base.Callable`)
-    all_explicit_imports_are_public = false,
-    # several qualified names are not public in their owner (GeometricBase, and
-    # `Base.AbstractCartesianIndex`)
-    all_qualified_accesses_are_public = false
+    all_explicit_imports_are_public = (; ignore = NON_PUBLIC_IMPORTS),
+    all_qualified_accesses_are_public = (; ignore = NON_PUBLIC_QUALIFIED)
 )

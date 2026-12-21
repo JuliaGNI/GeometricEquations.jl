@@ -12,6 +12,14 @@ here: the record of that history is `git log` and the tags. It is named as a gap
 reconstructed, because a changelog assembled after the fact loses exactly the reasoning that
 makes it worth keeping.
 
+## [Unreleased]
+
+### Changed
+
+- `test/quality/explicit_imports.jl` enables `all_explicit_imports_are_public` and
+  `all_qualified_accesses_are_public` with explicit allowlists for the non-public names used from
+  `Base` and `GeometricBase`, instead of disabling both checks.
+
 ## [0.21.9] — 2026-11-24
 
 ### Changed
