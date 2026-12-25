@@ -29,6 +29,12 @@ makes it worth keeping.
 
 ### Fixed
 
+- `EquationProblem` and `EnsembleProblem` no longer call `eval(typeof(equ).name.name)` to obtain
+  the equation's `superType`; they use `typeof(equ).name.wrapper` instead. Downstream packages can
+  now construct problems and ensembles inside a `PrecompileTools.@compile_workload` without
+  failing incremental compilation, equation subtypes defined in other modules (including types
+  sharing a name with a `GeometricEquations` type) keep their own `UnionAll` as `superType` rather
+  than evaluating in `GeometricEquations`, and `EquationProblem` infers `superType` concretely.
 - The docstrings for `GeometricEquation`, `DELE`, `DELEProblem`, and `DELEEnsemble` match their
   signatures and types: `OptionalPeriodicity` and the `periodicity` field of `DELE` document a
   2-tuple of `AbstractArray`s `(lower, upper)` or `NullPeriodicity` (instead of a single

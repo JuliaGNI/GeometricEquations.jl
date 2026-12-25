@@ -488,7 +488,7 @@ end
         parameters = _copy((α = 1,), 3))
 end
 
-@testset "$(rpad("DELE Ensemble",80))" begin
+@testset "$(rpad("DELE Ensemble", 80))" begin
     dele_ics_tpl = [(q̄ = x_sva[1], q = x_sva[2]), (q̄ = x_sva[2], q = x_sva[1])]
     q̄_sva = [x_sva[1], x_sva[2]]
     q_sva_dele = [x_sva[2], x_sva[1]]
@@ -499,7 +499,7 @@ end
 
     @test typeof(ens) <: EnsembleProblem
     @test typeof(ens) <: DELEEnsemble
-    @test equtype(ens) == DELE
+    @test equtype(ens) === DELE
 
     @test nsamples(ens) == 2
     @test initial_conditions(ens)[1].q̄ == x_sva[1]
@@ -539,4 +539,61 @@ end
     @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_arr, q_arr_dele;
         invariants = NullInvariants(), parameters = NullParameters(),
         periodicity = NullPeriodicity())
+end
+
+module ExternalEnsembleEquationTypes
+using GeometricEquations
+using GeometricBase: GeometricBase
+
+struct ODE{T} <: GeometricEquation{NullInvariants, NullParameters, NullPeriodicity}
+    val::T
+end
+
+struct CustomEquation{T} <:
+       GeometricEquation{NullInvariants, NullParameters, NullPeriodicity}
+    val::T
+end
+
+struct PlainEquation <: GeometricEquation{NullInvariants, NullParameters, NullPeriodicity} end
+
+const ExternalEq = Union{ODE, CustomEquation, PlainEquation}
+GeometricEquations.check_initial_conditions(::ExternalEq, ics::NamedTuple) = true
+GeometricEquations.check_methods(::ExternalEq, timespan, ics, params) = true
+GeometricBase.datatype(::ExternalEq, ics::NamedTuple) = eltype(ics.q)
+GeometricBase.arrtype(::ExternalEq, ics::NamedTuple) = typeof(ics.q)
+end
+
+@testset "$(rpad("External Equation Types in EnsembleProblem", 80))" begin
+    ics_pair = [ode_ics, ode_ics]
+    _ens_equtype(equ, ts, dt, ics) = equtype(EnsembleProblem(equ, ts, dt, ics))
+
+    # Equation type in another module with the same name as GeometricEquations.ODE
+    ext_ode = ExternalEnsembleEquationTypes.ODE(1)
+    ens_ode = EnsembleProblem(ext_ode, (t₀, t₁), Δt, ics_pair)
+    @test equtype(ens_ode) === ExternalEnsembleEquationTypes.ODE
+    @test equtype(ens_ode) !== GeometricEquations.ODE
+    @test ens_ode isa EnsembleProblem{ExternalEnsembleEquationTypes.ODE}
+    @test !(ens_ode isa ODEEnsemble)
+    @test (@inferred _ens_equtype(ext_ode, (t₀, t₁), Δt, ics_pair)) ===
+          ExternalEnsembleEquationTypes.ODE
+
+    # Equation type whose name does not exist in GeometricEquations
+    ext_custom = ExternalEnsembleEquationTypes.CustomEquation(1)
+    ens_custom = EnsembleProblem(ext_custom, (t₀, t₁), Δt, ics_pair)
+    @test equtype(ens_custom) === ExternalEnsembleEquationTypes.CustomEquation
+    @test ens_custom isa EnsembleProblem{ExternalEnsembleEquationTypes.CustomEquation}
+    @test (@inferred _ens_equtype(ext_custom, (t₀, t₁), Δt, ics_pair)) ===
+          ExternalEnsembleEquationTypes.CustomEquation
+
+    # Non-parametric equation type in another module
+    ext_plain = ExternalEnsembleEquationTypes.PlainEquation()
+    ens_plain = EnsembleProblem(ext_plain, (t₀, t₁), Δt, ics_pair)
+    @test equtype(ens_plain) === ExternalEnsembleEquationTypes.PlainEquation
+    @test ens_plain isa EnsembleProblem{ExternalEnsembleEquationTypes.PlainEquation}
+    @test (@inferred _ens_equtype(ext_plain, (t₀, t₁), Δt, ics_pair)) ===
+          ExternalEnsembleEquationTypes.PlainEquation
+
+    # Built-in ensemble problem constructor infers concrete superType
+    ode = ODE(ode_v)
+    @test (@inferred _ens_equtype(ode, (t₀, t₁), Δt, ics_pair)) === ODE
 end

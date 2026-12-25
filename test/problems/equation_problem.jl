@@ -960,14 +960,14 @@ end
     @test st.ṗ == f
 end
 
-@testset "$(rpad("DELE Problem",80))" begin
+@testset "$(rpad("DELE Problem", 80))" begin
     dele = DELE(dele_eqs...)
     prob = EquationProblem(dele, (t₀, t₁), Δt, dele_ics)
 
     @test typeof(prob) <: EquationProblem
     @test typeof(prob) <: DELEProblem
     @test typeof(prob) <: AbstractProblemDELE
-    @test equtype(prob) == DELE
+    @test equtype(prob) === DELE
 
     @test periodicity(prob).q == periodicity(equation(prob))
     @test initial_conditions(prob) == (t = t₀, q̄ = x₀, q = x₁)
@@ -988,4 +988,53 @@ end
     per = ([-π, 0.0], [π, 2π])
     probp = DELEProblem(dele_eqs..., (t₀, t₁), Δt, dele_ics; periodicity = per)
     @test periodicity(probp).q == per
+end
+
+module ExternalEquationTypes
+using GeometricEquations
+using GeometricBase: GeometricBase
+
+struct ODE{T} <: GeometricEquation{NullInvariants, NullParameters, NullPeriodicity}
+    val::T
+end
+
+struct CustomEquation{T} <:
+       GeometricEquation{NullInvariants, NullParameters, NullPeriodicity}
+    val::T
+end
+
+struct PlainEquation <: GeometricEquation{NullInvariants, NullParameters, NullPeriodicity} end
+
+const ExternalEq = Union{ODE, CustomEquation, PlainEquation}
+GeometricEquations.check_initial_conditions(::ExternalEq, ics::NamedTuple) = true
+GeometricEquations.check_methods(::ExternalEq, timespan, ics, params) = true
+GeometricBase.datatype(::ExternalEq, ics::NamedTuple) = eltype(ics.q)
+GeometricBase.arrtype(::ExternalEq, ics::NamedTuple) = typeof(ics.q)
+end
+
+@testset "$(rpad("External Equation Types and Inference", 80))" begin
+    # Equation type in another module with the same name as GeometricEquations.ODE
+    ext_ode = ExternalEquationTypes.ODE(1)
+    prob_ode = @inferred EquationProblem(ext_ode, (t₀, t₁), Δt, ode_ics)
+    @test equtype(prob_ode) === ExternalEquationTypes.ODE
+    @test equtype(prob_ode) !== GeometricEquations.ODE
+    @test prob_ode isa EquationProblem{ExternalEquationTypes.ODE}
+    @test !(prob_ode isa ODEProblem)
+
+    # Equation type whose name does not exist in GeometricEquations
+    ext_custom = ExternalEquationTypes.CustomEquation(1)
+    prob_custom = @inferred EquationProblem(ext_custom, (t₀, t₁), Δt, ode_ics)
+    @test equtype(prob_custom) === ExternalEquationTypes.CustomEquation
+    @test prob_custom isa EquationProblem{ExternalEquationTypes.CustomEquation}
+
+    # Non-parametric equation type in another module
+    ext_plain = ExternalEquationTypes.PlainEquation()
+    prob_plain = @inferred EquationProblem(ext_plain, (t₀, t₁), Δt, ode_ics)
+    @test equtype(prob_plain) === ExternalEquationTypes.PlainEquation
+    @test prob_plain isa EquationProblem{ExternalEquationTypes.PlainEquation}
+
+    # Built-in equation problem constructor infers concrete superType
+    ode = ODE(ode_v)
+    prob = @inferred EquationProblem(ode, (t₀, t₁), Δt, ode_ics)
+    @test equtype(prob) === ODE
 end
