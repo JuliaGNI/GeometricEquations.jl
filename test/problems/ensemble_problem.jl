@@ -522,6 +522,7 @@ end
 
 @testset "$(rpad("External Equation Types in EnsembleProblem", 80))" begin
     ics_pair = [ode_ics, ode_ics]
+    _ens_equtype(equ, ts, dt, ics) = equtype(EnsembleProblem(equ, ts, dt, ics))
 
     # Equation type in another module with the same name as GeometricEquations.ODE
     ext_ode = ExternalEnsembleEquationTypes.ODE(1)
@@ -530,16 +531,26 @@ end
     @test equtype(ens_ode) !== GeometricEquations.ODE
     @test ens_ode isa EnsembleProblem{ExternalEnsembleEquationTypes.ODE}
     @test !(ens_ode isa ODEEnsemble)
+    @test (@inferred _ens_equtype(ext_ode, (t₀, t₁), Δt, ics_pair)) ===
+          ExternalEnsembleEquationTypes.ODE
 
     # Equation type whose name does not exist in GeometricEquations
     ext_custom = ExternalEnsembleEquationTypes.CustomEquation(1)
     ens_custom = EnsembleProblem(ext_custom, (t₀, t₁), Δt, ics_pair)
     @test equtype(ens_custom) === ExternalEnsembleEquationTypes.CustomEquation
     @test ens_custom isa EnsembleProblem{ExternalEnsembleEquationTypes.CustomEquation}
+    @test (@inferred _ens_equtype(ext_custom, (t₀, t₁), Δt, ics_pair)) ===
+          ExternalEnsembleEquationTypes.CustomEquation
 
     # Non-parametric equation type in another module
     ext_plain = ExternalEnsembleEquationTypes.PlainEquation()
     ens_plain = EnsembleProblem(ext_plain, (t₀, t₁), Δt, ics_pair)
     @test equtype(ens_plain) === ExternalEnsembleEquationTypes.PlainEquation
     @test ens_plain isa EnsembleProblem{ExternalEnsembleEquationTypes.PlainEquation}
+    @test (@inferred _ens_equtype(ext_plain, (t₀, t₁), Δt, ics_pair)) ===
+          ExternalEnsembleEquationTypes.PlainEquation
+
+    # Built-in ensemble problem constructor infers concrete superType
+    ode = ODE(ode_v)
+    @test (@inferred _ens_equtype(ode, (t₀, t₁), Δt, ics_pair)) === ODE
 end
