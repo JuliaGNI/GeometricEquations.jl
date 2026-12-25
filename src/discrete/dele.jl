@@ -21,7 +21,7 @@ depend.
 The derivatives of the discrete Lagrangian with respect to its first and second
 argument, `D_1 L_d` and `D_2 L_d`, respectively, must have the interfaces
 ```julia
-function D1Ld(D, t_{n}, t_{n+1}, q_{n}, q_{n+1}, params)
+function D1Ld(D1, t_{n}, t_{n+1}, q_{n}, q_{n+1}, params)
     D1[1] = ...
     D1[2] = ...
     ...
@@ -58,7 +58,7 @@ $(dele_equations)
 * `D2Ld`: function computing the derivative of the discrete Lagrangian w.r.t. the second argument
 * `invariants`: functions for the computation of invariants, either a `NamedTuple` containing the equation's invariants or `NullInvariants`
 * `parameters`: type constraints for parameters, either a `NamedTuple` containing the equation's parameters or `NullParameters`
-* `periodicity`: determines the periodicity of the state vector `q` for cutting periodic solutions, either a `AbstractArray` or `NullPeriodicity`
+* `periodicity`: determines the periodicity of the state vector `q` for cutting periodic solutions, either a 2-tuple of `AbstractArray`s `(lower, upper)` or `NullPeriodicity`
 
 ### Constructors
 
@@ -197,7 +197,7 @@ where `Ld` is the function computing the discrete Lagrangian, `D1Ld` and `D2Ld`
 are functions computing the derivative of `Ld` with respect to the first and second argument,
 `timespan` is the time interval `(t₀,tₙ)` for the problem to be solved in,
 `timestep` is the time step to be used in the simulation, and
-`ics` is a `NamedTuple` with entries `q₀` and  `q₁` of type `StateVariable`.
+`ics` is a `NamedTuple` with entries `q̄` and `q` of type `StateVariable`.
 The initial conditions `q₀` and  `q₁` can also be prescribed directly, as a
 `StateVariable` or an `AbstractArray{<:Number}`.
 
@@ -244,7 +244,7 @@ where `Ld` is the function computing the discrete Lagrangian, `D1Ld` and `D2Ld`
 are functions computing the derivative of `Ld` with respect to the first and second argument,
 `timespan` is the time interval `(t₀,t₁)` for the problem to be solved in,
 `timestep` is the time step to be used in the simulation, and
-`ics` is an `AbstractVector` of `NamedTuple`, each with entries `q₀` and  `q₁` of type `StateVariable`.
+`ics` is an `AbstractVector` of `NamedTuple`, each with entries `q̄` and `q` of type `StateVariable`.
 The initial conditions `q₀` and  `q₁` can also be prescribed as two `AbstractVector`s
 of `StateVariable` or `AbstractArray{<:Number}`.
 For the interface of the functions `Ld`, `D1Ld` and `D2Ld` see [`DELE`](@ref).

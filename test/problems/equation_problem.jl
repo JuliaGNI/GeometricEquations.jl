@@ -959,3 +959,33 @@ end
     @test st.q̇ == v
     @test st.ṗ == f
 end
+
+@testset "$(rpad("DELE Problem",80))" begin
+    dele = DELE(dele_eqs...)
+    prob = EquationProblem(dele, (t₀, t₁), Δt, dele_ics)
+
+    @test typeof(prob) <: EquationProblem
+    @test typeof(prob) <: DELEProblem
+    @test typeof(prob) <: AbstractProblemDELE
+    @test equtype(prob) == DELE
+
+    @test periodicity(prob).q == periodicity(equation(prob))
+    @test initial_conditions(prob) == (t = t₀, q̄ = x₀, q = x₁)
+
+    @test prob == DELEProblem(dele_eqs..., (t₀, t₁), Δt, dele_ics)
+    @test prob == DELEProblem(dele_eqs..., (t₀, t₁), Δt, dele_ics;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+    @test prob == DELEProblem(dele_eqs..., (t₀, t₁), Δt, dele_ics...)
+    @test prob == DELEProblem(dele_eqs..., (t₀, t₁), Δt, dele_ics...;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+    @test prob == DELEProblem(dele_eqs..., (t₀, t₁), Δt, x₀, x₁)
+    @test prob == DELEProblem(dele_eqs..., (t₀, t₁), Δt, x₀, x₁;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+
+    per = ([-π, 0.0], [π, 2π])
+    probp = DELEProblem(dele_eqs..., (t₀, t₁), Δt, dele_ics; periodicity = per)
+    @test periodicity(probp).q == per
+end

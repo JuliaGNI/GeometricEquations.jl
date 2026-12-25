@@ -16,16 +16,25 @@ makes it worth keeping.
 
 ### Added
 
-- The manual renders the existing docstrings for `GeometricEquation`, `GeometricProblem`, `DELE`,
+- The manual renders the docstrings for `GeometricEquation`, `GeometricProblem`, `DELE`,
   `DELEProblem`, and `DELEEnsemble` on the Equations, Problems, and Ensembles pages, so
-  downstream manuals can cross-reference them via DocumenterInterLinks (`@extref`). No package
-  code or API changes.
+  downstream manuals can cross-reference them via DocumenterInterLinks (`@extref`). No API or
+  runtime behaviour changes.
 
 ### Changed
 
 - `test/quality/explicit_imports.jl` enables `all_explicit_imports_are_public` and
   `all_qualified_accesses_are_public` with explicit allowlists for the non-public names used from
   `Base` and `GeometricBase`, instead of disabling both checks.
+
+### Fixed
+
+- The docstrings for `GeometricEquation`, `DELE`, `DELEProblem`, and `DELEEnsemble` match their
+  signatures and types: `OptionalPeriodicity` and the `periodicity` field of `DELE` document a
+  2-tuple of `AbstractArray`s `(lower, upper)` or `NullPeriodicity` (instead of a single
+  `AbstractArray`), `DELEProblem` and `DELEEnsemble` document `q̄` and `q` as the `ics`
+  `NamedTuple` keys (matching `initialstate`), and the `D1Ld` interface template uses `D1`
+  consistently.
 
 ## [0.21.9] — 2026-11-24
 

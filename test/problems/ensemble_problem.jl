@@ -487,3 +487,30 @@ end
     @test_nowarn LDAEEnsemble(ldae_eqs_full..., (t₀, t₁), Δt, _copy(ldae_ics_full, 3);
         parameters = _copy((α = 1,), 3))
 end
+
+@testset "$(rpad("DELE Ensemble",80))" begin
+    dele_ics_tpl = [(q̄ = x_sva[1], q = x_sva[2]), (q̄ = x_sva[2], q = x_sva[1])]
+    q̄_sva = [x_sva[1], x_sva[2]]
+    q_sva_dele = [x_sva[2], x_sva[1]]
+    q̄_arr = [x_arr[1], x_arr[2]]
+    q_arr_dele = [x_arr[2], x_arr[1]]
+
+    ens = EnsembleProblem(DELE(dele_eqs...), (t₀, t₁), Δt, dele_ics_tpl)
+
+    @test typeof(ens) <: EnsembleProblem
+    @test typeof(ens) <: DELEEnsemble
+    @test equtype(ens) == DELE
+
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, dele_ics_tpl)
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, dele_ics_tpl;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_sva, q_sva_dele)
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_sva, q_sva_dele;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_arr, q_arr_dele)
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_arr, q_arr_dele;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+end
