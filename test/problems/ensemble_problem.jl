@@ -487,3 +487,59 @@ end
     @test_nowarn LDAEEnsemble(ldae_eqs_full..., (t₀, t₁), Δt, _copy(ldae_ics_full, 3);
         parameters = _copy((α = 1,), 3))
 end
+
+@testset "$(rpad("DELE Ensemble", 80))" begin
+    dele = DELE(dele_eqs...)
+    dele_ics = (q = StateVariable(x₁), q̄ = StateVariable(x₀))
+    ens = EnsembleProblem(dele, (t₀, t₁), Δt, [dele_ics, dele_ics])
+
+    @test typeof(ens) <: EnsembleProblem
+    @test typeof(ens) <: DELEEnsemble
+    @test equtype(ens) === DELE
+end
+
+module ExternalEnsembleEquationTypes
+using GeometricEquations
+using GeometricBase: GeometricBase
+
+struct ODE{T} <: GeometricEquation{NullInvariants, NullParameters, NullPeriodicity}
+    val::T
+end
+
+struct CustomEquation{T} <:
+       GeometricEquation{NullInvariants, NullParameters, NullPeriodicity}
+    val::T
+end
+
+struct PlainEquation <: GeometricEquation{NullInvariants, NullParameters, NullPeriodicity} end
+
+const ExternalEq = Union{ODE, CustomEquation, PlainEquation}
+GeometricEquations.check_initial_conditions(::ExternalEq, ics::NamedTuple) = true
+GeometricEquations.check_methods(::ExternalEq, timespan, ics, params) = true
+GeometricBase.datatype(::ExternalEq, ics::NamedTuple) = eltype(ics.q)
+GeometricBase.arrtype(::ExternalEq, ics::NamedTuple) = typeof(ics.q)
+end
+
+@testset "$(rpad("External Equation Types in EnsembleProblem", 80))" begin
+    ics_pair = [ode_ics, ode_ics]
+
+    # Equation type in another module with the same name as GeometricEquations.ODE
+    ext_ode = ExternalEnsembleEquationTypes.ODE(1)
+    ens_ode = EnsembleProblem(ext_ode, (t₀, t₁), Δt, ics_pair)
+    @test equtype(ens_ode) === ExternalEnsembleEquationTypes.ODE
+    @test equtype(ens_ode) !== GeometricEquations.ODE
+    @test ens_ode isa EnsembleProblem{ExternalEnsembleEquationTypes.ODE}
+    @test !(ens_ode isa ODEEnsemble)
+
+    # Equation type whose name does not exist in GeometricEquations
+    ext_custom = ExternalEnsembleEquationTypes.CustomEquation(1)
+    ens_custom = EnsembleProblem(ext_custom, (t₀, t₁), Δt, ics_pair)
+    @test equtype(ens_custom) === ExternalEnsembleEquationTypes.CustomEquation
+    @test ens_custom isa EnsembleProblem{ExternalEnsembleEquationTypes.CustomEquation}
+
+    # Non-parametric equation type in another module
+    ext_plain = ExternalEnsembleEquationTypes.PlainEquation()
+    ens_plain = EnsembleProblem(ext_plain, (t₀, t₁), Δt, ics_pair)
+    @test equtype(ens_plain) === ExternalEnsembleEquationTypes.PlainEquation
+    @test ens_plain isa EnsembleProblem{ExternalEnsembleEquationTypes.PlainEquation}
+end

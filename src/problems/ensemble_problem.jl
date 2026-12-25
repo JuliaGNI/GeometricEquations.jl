@@ -125,7 +125,7 @@ function EnsembleProblem(
     length(_ics) == 1 &&
         @warn("You created an EnsembleProblem with a single initial condition and a single set of parameters. You probably want to create a GeometricProblem instead.")
 
-    superType = eval(typeof(equ).name.name)
+    superType = typeof(equ).name.wrapper
     tType = typeof(_timestep)
     dType = datatype(equ, _ics[begin])
     arrayType = arrtype(equ, _ics[begin])
