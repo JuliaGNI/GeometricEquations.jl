@@ -5,6 +5,7 @@ CurrentModule = GeometricEquations
 # Geometric Equation Problems
 
 ```@docs
+GeometricProblem
 EquationProblem
 ```
 
@@ -62,4 +63,13 @@ LDAEProblem
 SDEProblem
 PSDEProblem
 SPSDEProblem
+```
+
+
+## Discrete Equation Problems
+
+- [`DELEProblem`](@ref)
+
+```@docs
+DELEProblem
 ```

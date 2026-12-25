@@ -26,3 +26,12 @@ IODEEnsemble
 LODEEnsemble
 SODEEnsemble
 ```
+
+
+## Discrete Equation Ensembles
+
+- [`DELEEnsemble`](@ref)
+
+```@docs
+DELEEnsemble
+```

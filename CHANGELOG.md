@@ -14,6 +14,13 @@ makes it worth keeping.
 
 ## [Unreleased]
 
+### Added
+
+- The manual renders the existing docstrings for `GeometricEquation`, `GeometricProblem`, `DELE`,
+  `DELEProblem`, and `DELEEnsemble` on the Equations, Problems, and Ensembles pages, so
+  downstream manuals can cross-reference them via DocumenterInterLinks (`@extref`). No package
+  code or API changes.
+
 ### Changed
 
 - `test/quality/explicit_imports.jl` enables `all_explicit_imports_are_public` and
