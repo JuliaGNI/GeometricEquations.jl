@@ -20,6 +20,15 @@ makes it worth keeping.
   `all_qualified_accesses_are_public` with explicit allowlists for the non-public names used from
   `Base` and `GeometricBase`, instead of disabling both checks.
 
+### Fixed
+
+- `EquationProblem` and `EnsembleProblem` no longer call `eval(typeof(equ).name.name)` to obtain
+  the equation's `superType`; they use `typeof(equ).name.wrapper` instead. Downstream packages can
+  now construct problems and ensembles inside a `PrecompileTools.@compile_workload` without
+  failing incremental compilation, equation subtypes defined in other modules (including types
+  sharing a name with a `GeometricEquations` type) keep their own `UnionAll` as `superType` rather
+  than evaluating in `GeometricEquations`, and `EquationProblem` infers `superType` concretely.
+
 ## [0.21.9] — 2026-11-24
 
 ### Changed

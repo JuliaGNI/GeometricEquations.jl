@@ -79,7 +79,7 @@ struct EquationProblem{superType <: GeometricEquation, dType <: Number, tType <:
         @assert check_methods(equ, _timespan, _ics, parameters)
         check_noise(equ, _timespan, _timestep)
 
-        superType = eval(typeof(equ).name.name)
+        superType = typeof(equ).name.wrapper
         tType = typeof(_timestep)
         dType = datatype(equ, _ics)
         arrayType = arrtype(equ, _ics)

@@ -15,6 +15,7 @@ if "core" in GROUPS
     @safetestset "Geometric Problem" include("geometric_problem.jl")
     @safetestset "Equation Problem" include("problems/equation_problem.jl")
     @safetestset "Ensemble Problem" include("problems/ensemble_problem.jl")
+    @safetestset "Precompilation" include("problems/precompile.jl")
     @safetestset "Conversion" include("conversion.jl")
     @safetestset "Test Problems" include("tests/Tests.jl")
 end
