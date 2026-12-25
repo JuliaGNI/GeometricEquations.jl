@@ -6,11 +6,13 @@ CurrentModule = GeometricEquations
 
 Equations hold a number of functions determining vector fields, constraints, invariants, the Hamiltonian or Lagrangian and the symplectic structure.
 
-There exists a hierarchy of abstract data types. At the top stands the [`GeometricEquation`](@ref) type. From that several types derive for ODEs, DAEs, SDEs and their partitioned counterparts:
+There exists a hierarchy of abstract data types. At the top stands the [`GeometricEquation`](@ref) type.
 
 ```@docs
 GeometricEquation
 ```
+
+From that several types derive for ODEs, DAEs, SDEs and their partitioned counterparts:
 
 - `AbstractEquationODE`
 - `AbstractEquationDAE`
