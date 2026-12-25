@@ -14,6 +14,13 @@ makes it worth keeping.
 
 ## [Unreleased]
 
+### Added
+
+- The manual renders the docstrings for `GeometricEquation`, `GeometricProblem`, `DELE`,
+  `DELEProblem`, and `DELEEnsemble` on the Equations, Problems, and Ensembles pages, so
+  downstream manuals can cross-reference them via DocumenterInterLinks (`@extref`). No API or
+  runtime behaviour changes.
+
 ### Changed
 
 - `test/quality/explicit_imports.jl` enables `all_explicit_imports_are_public` and
@@ -28,6 +35,12 @@ makes it worth keeping.
   failing incremental compilation, equation subtypes defined in other modules (including types
   sharing a name with a `GeometricEquations` type) keep their own `UnionAll` as `superType` rather
   than evaluating in `GeometricEquations`, and `EquationProblem` infers `superType` concretely.
+- The docstrings for `GeometricEquation`, `DELE`, `DELEProblem`, and `DELEEnsemble` match their
+  signatures and types: `OptionalPeriodicity` and the `periodicity` field of `DELE` document a
+  2-tuple of `AbstractArray`s `(lower, upper)` or `NullPeriodicity` (instead of a single
+  `AbstractArray`), `DELEProblem` and `DELEEnsemble` document `q̄` and `q` as the `ics`
+  `NamedTuple` keys (matching `initialstate`), and the `D1Ld` interface template uses `D1`
+  consistently.
 
 ## [0.21.9] — 2026-11-24
 

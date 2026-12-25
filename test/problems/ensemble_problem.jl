@@ -489,13 +489,56 @@ end
 end
 
 @testset "$(rpad("DELE Ensemble", 80))" begin
-    dele = DELE(dele_eqs...)
-    dele_ics = (q = StateVariable(x₁), q̄ = StateVariable(x₀))
-    ens = EnsembleProblem(dele, (t₀, t₁), Δt, [dele_ics, dele_ics])
+    dele_ics_tpl = [(q̄ = x_sva[1], q = x_sva[2]), (q̄ = x_sva[2], q = x_sva[1])]
+    q̄_sva = [x_sva[1], x_sva[2]]
+    q_sva_dele = [x_sva[2], x_sva[1]]
+    q̄_arr = [x_arr[1], x_arr[2]]
+    q_arr_dele = [x_arr[2], x_arr[1]]
+
+    ens = EnsembleProblem(DELE(dele_eqs...), (t₀, t₁), Δt, dele_ics_tpl)
 
     @test typeof(ens) <: EnsembleProblem
     @test typeof(ens) <: DELEEnsemble
     @test equtype(ens) === DELE
+
+    @test nsamples(ens) == 2
+    @test initial_conditions(ens)[1].q̄ == x_sva[1]
+    @test initial_conditions(ens)[1].q == x_sva[2]
+    @test initial_conditions(ens)[2].q̄ == x_sva[2]
+    @test initial_conditions(ens)[2].q == x_sva[1]
+
+    ens_tpl = DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, dele_ics_tpl)
+    @test ens == ens_tpl
+    @test initial_conditions(ens_tpl)[1].q̄ == x_sva[1]
+    @test initial_conditions(ens_tpl)[1].q == x_sva[2]
+    @test initial_conditions(ens_tpl)[2].q̄ == x_sva[2]
+    @test initial_conditions(ens_tpl)[2].q == x_sva[1]
+
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, dele_ics_tpl;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+
+    ens_sva = DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_sva, q_sva_dele)
+    @test ens == ens_sva
+    @test initial_conditions(ens_sva)[1].q̄ == x_sva[1]
+    @test initial_conditions(ens_sva)[1].q == x_sva[2]
+    @test initial_conditions(ens_sva)[2].q̄ == x_sva[2]
+    @test initial_conditions(ens_sva)[2].q == x_sva[1]
+
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_sva, q_sva_dele;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
+
+    ens_arr = DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_arr, q_arr_dele)
+    @test ens == ens_arr
+    @test initial_conditions(ens_arr)[1].q̄ == x_sva[1]
+    @test initial_conditions(ens_arr)[1].q == x_sva[2]
+    @test initial_conditions(ens_arr)[2].q̄ == x_sva[2]
+    @test initial_conditions(ens_arr)[2].q == x_sva[1]
+
+    @test ens == DELEEnsemble(dele_eqs..., (t₀, t₁), Δt, q̄_arr, q_arr_dele;
+        invariants = NullInvariants(), parameters = NullParameters(),
+        periodicity = NullPeriodicity())
 end
 
 module ExternalEnsembleEquationTypes

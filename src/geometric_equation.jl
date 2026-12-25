@@ -8,12 +8,12 @@ The types of these fields are stored in the following type parameters:
 * `parType <: OptionalParameters`: parameters type
 * `perType <: OptionalPeriodicity`: periodicity type
 
-The `Optional*` types are all unions of the respective `Null*` types and `NamedTuple` or `AbstractArray`, i.e.,
+The `Optional*` types are all unions of the respective `Null*` types and `NamedTuple` or a 2-tuple of `AbstractArray`s, i.e.,
 
 ```julia
 const OptionalInvariants = Union{NamedTuple, NullInvariants}
 const OptionalParameters = Union{NamedTuple, NullParameters}
-const OptionalPeriodicity = Union{AbstractArray, NullPeriodicity}
+const OptionalPeriodicity = Union{Tuple{AT, AT}, NullPeriodicity} where {AT <: AbstractArray}
 ```
 
 The `Null*` types are empty structs, merely used for dispatch and the traits `hasinvariants`, `hasparameters` and `hasperiodicity`.
