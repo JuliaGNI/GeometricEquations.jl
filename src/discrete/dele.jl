@@ -200,6 +200,8 @@ are functions computing the derivative of `Ld` with respect to the first and sec
 `ics` is a `NamedTuple` with entries `q̄` and `q` of type `StateVariable`.
 The initial conditions `q₀` and  `q₁` can also be prescribed directly, as a
 `StateVariable` or an `AbstractArray{<:Number}`.
+The keyword `periodicity` must be `NullPeriodicity()` or a 2-tuple `(lower, upper)` of
+`AbstractArray`s, not a `NamedTuple`.
 
 For the interface of the functions `Ld`, `D1Ld` and `D2Ld` see [`DELE`](@ref).
 
@@ -247,6 +249,8 @@ are functions computing the derivative of `Ld` with respect to the first and sec
 `ics` is an `AbstractVector` of `NamedTuple`, each with entries `q̄` and `q` of type `StateVariable`.
 The initial conditions `q₀` and  `q₁` can also be prescribed as two `AbstractVector`s
 of `StateVariable` or `AbstractArray{<:Number}`.
+The keyword `periodicity` must be `NullPeriodicity()` or a 2-tuple `(lower, upper)` of
+`AbstractArray`s, not a `NamedTuple`.
 For the interface of the functions `Ld`, `D1Ld` and `D2Ld` see [`DELE`](@ref).
 
 For possible keyword arguments see the documentation on [`EnsembleProblem`](@ref GeometricEquations.EnsembleProblem) subtypes.
