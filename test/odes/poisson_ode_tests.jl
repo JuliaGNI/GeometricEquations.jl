@@ -56,15 +56,6 @@ function lv_gradH_params(g, t, q, params)
     return g
 end
 
-function lv_hessian(H, t, q, params)
-    T = eltype(q)
-    H[1, 1] = T(0.9) / q[1]^2
-    H[1, 2] = zero(T)
-    H[2, 1] = zero(T)
-    H[2, 2] = T(0.6) / q[2]^2
-    return H
-end
-
 function lv_hessian_params(H, t, q, params)
     T = eltype(q)
     H[1, 1] = params.b / q[1]^2
@@ -74,28 +65,11 @@ function lv_hessian_params(H, t, q, params)
     return H
 end
 
-function lv_poisson_directional(out, t, q, g, dq, params)
-    dscale = (one(eltype(q)) + eltype(q)(0.25) * t) * (dq[1] * q[2] + q[1] * dq[2])
-    out[1] = dscale * g[2]
-    out[2] = -dscale * g[1]
-    return out
-end
-
 function lv_poisson_directional_params(out, t, q, g, dq, params)
     dscale = (one(eltype(q)) + params.c * t) * (dq[1] * q[2] + q[1] * dq[2])
     out[1] = dscale * g[2]
     out[2] = -dscale * g[1]
     return out
-end
-
-function lv_jacobian(J, t, q, params)
-    T = eltype(q)
-    f = one(T) + T(0.25) * t
-    J[1, 1] = f * (T(1.3) * q[2] - T(0.6))
-    J[1, 2] = f * T(1.3) * q[1]
-    J[2, 1] = -f * T(1.7) * q[2]
-    J[2, 2] = -f * (T(1.7) * q[1] - T(0.9))
-    return J
 end
 
 function lv_jacobian_params(J, t, q, params)
@@ -563,12 +537,71 @@ end
     p_wrap(out_wrap, 0.0, g_wrap, g_wrap, NullParameters())
     @test out_wrap == Float32[200.0, 0.0]
 
-    # Abstract-eltype numeric Matrix{Any} bracket succeeds
+    # Abstract-eltype numeric Matrix{Any} bracket succeeds and preserves wider-output promotion
     S_any = Matrix{Any}([0.0 1.5; -1.5 0.0])
     p_any = functions(PoissonODE(S_any, lv_hamiltonian)).poisson
     out_any = zeros(2)
     p_any(out_any, 0.0, [1.0, 2.0], [2.0, -4.0], NullParameters())
     @test out_any == [-6.0, -3.0]
+
+    out_any_abs = Vector{Any}(undef, 2)
+    p_any(out_any_abs, 0.0, [1.0, 2.0], [2.0, -4.0], NullParameters())
+    @test out_any_abs == [-6.0, -3.0]
+
+    S_any_wide = Matrix{Any}(Float32[0 1.0f20; -1.0f20 0])
+    p_any_wide = functions(PoissonODE(S_any_wide, (t, q, p) -> 0.0)).poisson
+    g_any_wide = Float32[1.0f20, 1.0f20]
+    out_any_wide = zeros(Float64, 2)
+    p_any_wide(out_any_wide, 0.0, g_any_wide, g_any_wide, NullParameters())
+    @test all(isfinite, out_any_wide)
+    @test isapprox(
+        out_any_wide, Float64.(Float32[0 1.0f20; -1.0f20 0]) * Float64.(g_any_wide);
+        rtol = 8 * eps(Float64))
+
+    S_any_wrap = Matrix{Any}(Complex{Int8}[100 + 0im 0; 0 0])
+    p_any_wrap = functions(PoissonODE(S_any_wrap, (t, q, p) -> 0.0)).poisson
+    out_any_wrap = zeros(Float32, 2)
+    p_any_wrap(out_any_wrap, 0.0, Int8[2, 0], Int8[2, 0], NullParameters())
+    @test out_any_wrap == Float32[200.0, 0.0]
+
+    S_any_sz = Matrix{Any}(Float64[-0.0 -0.0; 0.0 0.0])
+    p_any_sz = functions(PoissonODE(S_any_sz, (t, q, p) -> 0.0)).poisson
+    out_any_sz = zeros(Float32, 2)
+    p_any_sz(
+        out_any_sz, 0.0, Float32[1.0f0, 1.0f0], Float32[1.0f0, 1.0f0], NullParameters())
+    @test out_any_sz == Float32[0.0, 0.0]
+    @test !signbit(out_any_sz[1])
+
+    # Non-aliased constant bracket action allocates zero bytes for non-Vector AbstractVectors
+    if Base.JLOptions().check_bounds == 0  # skipped where a run forces --check-bounds=yes
+        function _min_allocated(f::F, args...; n::Int = 5) where {F}
+            f(args...)
+            best = typemax(Int)
+            for _ in 1:n
+                b = @allocated f(args...)
+                b < best && (best = b)
+            end
+            return best
+        end
+        sink = Ref{Any}()
+        @test _min_allocated(() -> (sink[] = Vector{Float64}(undef, 4))) > 0  # positive control
+        S_alloc = [0.0 1.5; -1.5 0.0]
+        p_alloc = functions(PoissonODE(S_alloc, lv_hamiltonian)).poisson
+        q_sv = StateVariable([1.5, 2.3])
+        g_sv = StateVariable([0.7, -1.1])
+        out_sv = StateVariable(zeros(2))
+        out_vf = VectorfieldVariable(zeros(2))
+        g_vf = VectorfieldVariable([0.7, -1.1])
+        buf_g = [0.0, 0.7, -1.1, 0.0]
+        buf_out = zeros(4)
+        g_view = @view buf_g[2:3]
+        out_view = @view buf_out[2:3]
+        np_alloc = NullParameters()
+        @test _min_allocated(p_alloc, out_sv, 0.0, q_sv, g_sv, np_alloc) == 0
+        @test _min_allocated(p_alloc, out_vf, 0.0, q_sv, g_sv, np_alloc) == 0
+        @test _min_allocated(p_alloc, out_vf, 0.0, q_sv, g_vf, np_alloc) == 0
+        @test _min_allocated(p_alloc, out_view, 0.0, q_sv, g_view, np_alloc) == 0
+    end
 
     # Mixed precision and hostile numeric scales on constant bracket
     for T in (Float32, Float64, BigFloat)

@@ -34,6 +34,17 @@ function _matvec_kernel!(out::AbstractVector, S::AbstractMatrix, g::AbstractVect
             end
             out[i] = acc
         end
+    elseif isconcretetype(T_out)
+        @inbounds for i in 1:n
+            acc = zero(T_out)
+            for j in 1:n
+                s = S[i, j]
+                gj = g[j]
+                T_ij = promote_type(typeof(s), typeof(gj), T_out)
+                acc += convert(T_ij, s) * convert(T_ij, gj)
+            end
+            out[i] = acc
+        end
     else
         @inbounds for i in 1:n
             acc = false
@@ -67,8 +78,11 @@ function (A::_ConstantBracketAction)(out::AbstractVector, t, q, g::AbstractVecto
         throw(DimensionMismatch("constant bracket input vector g has length $(length(g)), expected $n"))
     length(out) == n ||
         throw(DimensionMismatch("constant bracket output vector out has length $(length(out)), expected $n"))
-    g_u = _might_alias(out, g) ? collect(g) : g
-    return _matvec_kernel!(out, A.matrix, g_u, n)
+    if _might_alias(out, g)
+        return _matvec_kernel!(out, A.matrix, collect(g), n)
+    else
+        return _matvec_kernel!(out, A.matrix, g, n)
+    end
 end
 
 Base.:(==)(a::_ConstantBracketAction, b::_ConstantBracketAction) = a.matrix == b.matrix

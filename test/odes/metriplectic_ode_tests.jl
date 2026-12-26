@@ -70,15 +70,6 @@ function mp_hessH(H, t, q, params)
     return H
 end
 
-function mp_hessS(S, t, q, params)
-    T = eltype(q)
-    fill!(S, zero(T))
-    S[1, 1] = T(0.8)
-    S[2, 2] = T(1.4)
-    S[3, 3] = T(2.6)
-    return S
-end
-
 function mp_pdir(out, t, q, g, dq, params)
     T = eltype(q)
     f = one(T) + T(0.3) * t
@@ -86,27 +77,6 @@ function mp_pdir(out, t, q, g, dq, params)
     out[2] = f * (dq[3] * g[1] - dq[1] * g[3])
     out[3] = f * (dq[1] * g[2] - dq[2] * g[1])
     return out
-end
-
-function mp_mdir(out, t, q, g, dq, params)
-    T = eltype(q)
-    f = T(0.5) * (one(T) + T(0.2) * t)
-    dqq = 2 * (q[1] * dq[1] + q[2] * dq[2] + q[3] * dq[3])
-    qg = q[1] * g[1] + q[2] * g[2] + q[3] * g[3]
-    dqg = dq[1] * g[1] + dq[2] * g[2] + dq[3] * g[3]
-    out[1] = f * (dqq * g[1] - dqg * q[1] - qg * dq[1])
-    out[2] = f * (dqq * g[2] - dqg * q[2] - qg * dq[2])
-    out[3] = f * (dqq * g[3] - dqg * q[3] - qg * dq[3])
-    return out
-end
-
-function mp_jac(J, t, q, params)
-    T = eltype(q)
-    fill!(J, zero(T))
-    J[1, 1] = T(1.0)
-    J[2, 2] = T(2.0)
-    J[3, 3] = T(3.0)
-    return J
 end
 
 function mp_poisson_params(out, t, q, g, params)
@@ -118,7 +88,8 @@ function mp_poisson_params(out, t, q, g, params)
 end
 
 function mp_metric_params(out, t, q, g, params)
-    out .= params.γ .* g
+    scale = params.γ * (one(eltype(q)) + sum(abs2, q))
+    out .= scale .* g
     return out
 end
 
@@ -167,15 +138,25 @@ function mp_pdir_params(out, t, q, g, dq, params)
 end
 
 function mp_mdir_params(out, t, q, g, dq, params)
-    out .= params.γ .* (dq .+ g)
+    dscale = 2 * params.γ * (q[1] * dq[1] + q[2] * dq[2] + q[3] * dq[3])
+    out .= dscale .* g
     return out
 end
 
 function mp_jac_params(J, t, q, params)
-    fill!(J, zero(eltype(J)))
-    J[1, 1] = params.γ * params.α
-    J[2, 2] = 2 * params.β
-    J[3, 3] = 3 * params.cp
+    T = eltype(q)
+    f = (one(T) + params.cp * t) * params.β
+    s = params.γ * params.α
+    r2 = one(T) + sum(abs2, q)
+    J[1, 1] = s * (r2 + 2 * q[1] * q[1])
+    J[1, 2] = f * q[3] + 2 * s * q[1] * q[2]
+    J[1, 3] = f * q[2] + 2 * s * q[1] * q[3]
+    J[2, 1] = -2 * f * q[3] + 2 * s * q[2] * q[1]
+    J[2, 2] = s * (r2 + 2 * q[2] * q[2])
+    J[2, 3] = -2 * f * q[1] + 2 * s * q[2] * q[3]
+    J[3, 1] = f * q[2] + 2 * s * q[3] * q[1]
+    J[3, 2] = f * q[1] + 2 * s * q[3] * q[2]
+    J[3, 3] = s * (r2 + 2 * q[3] * q[3])
     return J
 end
 
@@ -668,12 +649,32 @@ end
     @test md1 == md2
     @test md1 != md_alt
 
+    # Finite-difference consistency of metric_directional with metric
+    δ = 1e-6
+    fd_rtol = 10 * (δ^2 + eps(Float64) / δ)
+    me_plus, me_minus = zeros(3), zeros(3)
+    fhb.metric(me_plus, t, q .+ δ .* dq, g)
+    fhb.metric(me_minus, t, q .- δ .* dq, g)
+    @test isapprox(md1, (me_plus .- me_minus) ./ (2 * δ); rtol = fd_rtol)
+
     J1, J2, J_alt = zeros(3, 3), zeros(3, 3), zeros(3, 3)
     fhb.jacobian(J1, t, q)
     mp_jac_params(J2, t, q, p_full1)
     fhb2.jacobian(J_alt, t, q)
     @test J1 == J2
     @test J1 != J_alt
+
+    # Finite-difference consistency of jacobian with derived vector field
+    J_fd = zeros(3, 3)
+    vp_fd, vm_fd = zeros(3), zeros(3)
+    for j in 1:3
+        ej = zeros(3)
+        ej[j] = δ
+        fhb.v(vp_fd, t, q .+ ej)
+        fhb.v(vm_fd, t, q .- ej)
+        J_fd[:, j] .= (vp_fd .- vm_fd) ./ (2 * δ)
+    end
+    @test isapprox(J1, J_fd; rtol = fd_rtol)
 
     # Mixed-type periodicity matches ODE / promote_periodicity on all MetriplecticODE constructors
     per_mixed = ([-5, -5, -5], [5.0, 5.0, 5.0])
