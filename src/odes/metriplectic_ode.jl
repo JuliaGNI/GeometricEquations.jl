@@ -14,7 +14,13 @@ function (f::_MetriplecticVectorField{Nothing})(v, t, q, params)
     T = promote_type(eltype(v), eltype(q))
     g = fill!(similar(v, T), zero(T))
     f.∇S(g, t, q, params)
-    f.metric(v, t, q, g, params)
+    if _might_alias(v, q)
+        vm = fill!(similar(v, T), zero(T))
+        f.metric(vm, t, q, g, params)
+        v .= vm
+    else
+        f.metric(v, t, q, g, params)
+    end
     return v
 end
 
@@ -34,6 +40,13 @@ end
 
 function Base.:(==)(a::_MetriplecticVectorField, b::_MetriplecticVectorField)
     a.poisson == b.poisson && a.metric == b.metric && a.∇H == b.∇H && a.∇S == b.∇S
+end
+
+function Base.isequal(a::_MetriplecticVectorField, b::_MetriplecticVectorField)
+    isequal(a.poisson, b.poisson) &&
+        isequal(a.metric, b.metric) &&
+        isequal(a.∇H, b.∇H) &&
+        isequal(a.∇S, b.∇S)
 end
 
 function Base.hash(a::_MetriplecticVectorField, h::UInt)
@@ -123,7 +136,7 @@ $(metriplectic_ode_equations)
 * `entropy`: entropy ``S(t, q, \\text{params})``
 * `∇H`, `∇S`: optional in-place gradients of ``H`` and ``S``
 * `v`: optional in-place vector field (auto-derived when omitted and all present gradients are supplied)
-* `v̄`: optional initial-guess vector field (defaults to `v`)
+* `v̄`: optional initial-guess vector field (defaults to the effective `v`, including auto-derived `v`, when omitted; pass `v̄ = nothing` to disable)
 * `hessian_H`, `hessian_S`: optional in-place Hessians of ``H`` and ``S``
 * `poisson_directional`, `metric_directional`: optional directional derivatives of ``P(t, q) g`` and ``G(t, q) g`` with respect to ``q`` along ``\\delta q``
 * `jacobian`: optional in-place Jacobian of ``v``
@@ -133,7 +146,7 @@ $(metriplectic_ode_equations)
 
 ```julia
 MetriplecticODE(poisson, metric, hamiltonian, entropy;
-    ∇H = nothing, ∇S = nothing, v = nothing, v̄ = v,
+    ∇H = nothing, ∇S = nothing, v = nothing, v̄ = ...,
     hessian_H = nothing, hessian_S = nothing,
     poisson_directional = nothing, metric_directional = nothing, jacobian = nothing,
     constant_bracket = nothing, constant_metric = nothing,
@@ -141,9 +154,11 @@ MetriplecticODE(poisson, metric, hamiltonian, entropy;
 
 MetriplecticODE(metric, entropy; kwargs...)
 ```
-Either `poisson` and `hamiltonian` are both provided, or both are `nothing` (purely dissipative
-mode, also accessible via the 2-argument convenience constructor). Constant square finite
-`AbstractMatrix` brackets are copied and wrapped automatically.
+When `v̄` is omitted, it defaults to the effective vector field `v` (including the auto-derived
+vector field when `v === nothing` and all present gradients are supplied); pass `v̄ = nothing` to
+omit the initial guess. Either `poisson` and `hamiltonian` are both provided, or both are `nothing`
+(purely dissipative mode, also accessible via the 2-argument convenience constructor). Constant
+square finite `AbstractMatrix` brackets are copied and wrapped automatically.
 
 ### Function Definitions
 
@@ -237,7 +252,7 @@ function MetriplecticODE(
         constant_metric::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters::OptionalParameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     _poisson, constP = _wrap_bracket(
         poisson, constant_bracket, "poisson", "constant_bracket")
     _metric, constG = _wrap_bracket(
@@ -272,7 +287,7 @@ function MetriplecticODE(
         constant_metric::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters::OptionalParameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     MetriplecticODE(
         nothing, metric, nothing, entropy;
         ∇S, v, v̄, hessian_S, metric_directional, jacobian,
@@ -300,6 +315,27 @@ function Base.:(==)(e1::MetriplecticODE, e2::MetriplecticODE)
         e1.invariants == e2.invariants &&
         e1.parameters == e2.parameters &&
         e1.periodicity == e2.periodicity
+end
+
+function Base.isequal(e1::MetriplecticODE, e2::MetriplecticODE)
+    isequal(isconstantbracket(e1), isconstantbracket(e2)) &&
+        isequal(_isconstantmetric(e1), _isconstantmetric(e2)) &&
+        isequal(e1.poisson, e2.poisson) &&
+        isequal(e1.metric, e2.metric) &&
+        isequal(e1.hamiltonian, e2.hamiltonian) &&
+        isequal(e1.entropy, e2.entropy) &&
+        isequal(e1.∇H, e2.∇H) &&
+        isequal(e1.∇S, e2.∇S) &&
+        isequal(e1.v, e2.v) &&
+        isequal(e1.v̄, e2.v̄) &&
+        isequal(e1.hessian_H, e2.hessian_H) &&
+        isequal(e1.hessian_S, e2.hessian_S) &&
+        isequal(e1.poisson_directional, e2.poisson_directional) &&
+        isequal(e1.metric_directional, e2.metric_directional) &&
+        isequal(e1.jacobian, e2.jacobian) &&
+        isequal(e1.invariants, e2.invariants) &&
+        isequal(e1.parameters, e2.parameters) &&
+        isequal(e1.periodicity, e2.periodicity)
 end
 
 function Base.hash(e::MetriplecticODE, h::UInt)
@@ -403,26 +439,15 @@ function Base.show(io::IO, equation::MetriplecticODE)
     print(io, "   ", invariants(equation))
 end
 
-function initialstate(
-        equ::MetriplecticODE, t::InitialTime, ics::NamedTuple, params::OptionalParameters)
-    (q = _statevariable(ics.q, periodicity(equ)),)
-end
-
-function initialstate(equ::MetriplecticODE, q₀::InitialState)
-    initialstate(equ, (q = q₀,))
-end
-
-function initialstate(equ::MetriplecticODE, q₀::InitialStateVector)
-    [initialstate(equ, q) for q in q₀]
-end
-
-function check_initial_conditions(::MetriplecticODE, ics::NamedTuple)
-    haskey(ics, :q) || return false
-    typeof(ics.q) <: StateVariable || return false
-    return true
-end
-
 function check_methods(equ::MetriplecticODE, timespan, ics, params)
+    if equ.poisson isa _ConstantBracketAction &&
+       size(equ.poisson.matrix, 1) != length(ics.q)
+        return false
+    end
+    if equ.metric isa _ConstantBracketAction &&
+       size(equ.metric.matrix, 1) != length(ics.q)
+        return false
+    end
     vf = vectorfield(ics.q)
     t0 = timespan[begin]
     equ.poisson === nothing ||
@@ -453,38 +478,16 @@ function check_methods(equ::MetriplecticODE, timespan, ics, params)
     return true
 end
 
-function GeometricBase.datatype(equ::MetriplecticODE, ics::NamedTuple)
-    @assert check_initial_conditions(equ, ics)
-    return eltype(ics.q)
-end
-
-function GeometricBase.arrtype(equ::MetriplecticODE, ics::NamedTuple)
-    @assert check_initial_conditions(equ, ics)
-    typeof(ics.q)
-end
-
-function _get_poisson(equ::MetriplecticODE, params)
-    (out, t, q, g) -> equ.poisson(out, t, q, g, params)
-end
 function _get_metric(equ::MetriplecticODE, params)
     (out, t, q, g) -> equ.metric(out, t, q, g, params)
 end
-_get_h(equ::MetriplecticODE, params) = (t, q) -> equ.hamiltonian(t, q, params)
 _get_s(equ::MetriplecticODE, params) = (t, q) -> equ.entropy(t, q, params)
-_get_∇H(equ::MetriplecticODE, params) = (g, t, q) -> equ.∇H(g, t, q, params)
 _get_∇S(equ::MetriplecticODE, params) = (g, t, q) -> equ.∇S(g, t, q, params)
-_get_v(equ::MetriplecticODE, params) = (v, t, q) -> equ.v(v, t, q, params)
-_get_v̄(equ::MetriplecticODE, params) = (v, t, q) -> equ.v̄(v, t, q, params)
 _get_hessian_H(equ::MetriplecticODE, params) = (H, t, q) -> equ.hessian_H(H, t, q, params)
 _get_hessian_S(equ::MetriplecticODE, params) = (S, t, q) -> equ.hessian_S(S, t, q, params)
-function _get_poisson_directional(equ::MetriplecticODE, params)
-    (out, t, q, g, dq) -> equ.poisson_directional(out, t, q, g, dq, params)
-end
 function _get_metric_directional(equ::MetriplecticODE, params)
     (out, t, q, g, dq) -> equ.metric_directional(out, t, q, g, dq, params)
 end
-_get_jacobian(equ::MetriplecticODE, params) = (J, t, q) -> equ.jacobian(J, t, q, params)
-_get_invariant(::MetriplecticODE, inv, params) = (t, q) -> inv(t, q, params)
 
 function _functions(equ::MetriplecticODE)
     (
@@ -528,9 +531,6 @@ function GeometricBase.functions(equ::MetriplecticODE, params::OptionalParameter
     @assert check_parameters(equ, params)
     return _functions(equ, params)
 end
-
-_initialguess(equ::MetriplecticODE) = (v = equ.v̄,)
-_initialguess(equ::MetriplecticODE, params::OptionalParameters) = (v = _get_v̄(equ, params),)
 
 @doc """
 `MetriplecticODEProblem`: Metriplectic Ordinary Differential Equation Problem
@@ -577,7 +577,7 @@ function MetriplecticODEProblem(
         constant_metric::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters::OptionalParameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     equ = MetriplecticODE(
         poisson, metric, hamiltonian, entropy;
         ∇H, ∇S, v, v̄,
@@ -601,21 +601,11 @@ function MetriplecticODEProblem(
         constant_metric::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters::OptionalParameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     MetriplecticODEProblem(
         nothing, metric, nothing, entropy, timespan, timestep, ics...;
         ∇S, v, v̄, hessian_S, metric_directional, jacobian,
         constant_metric, invariants, parameters, periodicity)
-end
-
-function GeometricBase.periodicity(prob::MetriplecticODEProblem)
-    (q = periodicity(equation(prob)),)
-end
-
-function compute_vectorfields!(state::State, prob::MetriplecticODEProblem)
-    hasinitialguess(prob) ||
-        throw(ArgumentError("MetriplecticODEProblem has no initial guess vector field v̄"))
-    initialguess(prob).v(state.q̇, state.t, state.q, parameters(prob))
 end
 
 @doc """
@@ -654,7 +644,7 @@ function MetriplecticODEEnsemble(
         constant_metric::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     equ = MetriplecticODE(
         poisson, metric, hamiltonian, entropy;
         ∇H, ∇S, v, v̄,
@@ -678,9 +668,74 @@ function MetriplecticODEEnsemble(
         constant_metric::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     MetriplecticODEEnsemble(
         nothing, metric, nothing, entropy, timespan, timestep, ics...;
         ∇S, v, v̄, hessian_S, metric_directional, jacobian,
         constant_metric, invariants, parameters, periodicity)
+end
+
+# Shared protocol methods for PoissonODE and MetriplecticODE
+
+const _PoissonOrMetriplecticODE = Union{PoissonODE, MetriplecticODE}
+const _PoissonOrMetriplecticProblem = Union{PoissonODEProblem, MetriplecticODEProblem}
+
+function initialstate(
+        equ::_PoissonOrMetriplecticODE, t::InitialTime,
+        ics::NamedTuple, params::OptionalParameters)
+    (q = _statevariable(ics.q, periodicity(equ)),)
+end
+
+function initialstate(equ::_PoissonOrMetriplecticODE, q₀::InitialState)
+    initialstate(equ, (q = q₀,))
+end
+
+function initialstate(equ::_PoissonOrMetriplecticODE, q₀::InitialStateVector)
+    [initialstate(equ, q) for q in q₀]
+end
+
+function check_initial_conditions(::_PoissonOrMetriplecticODE, ics::NamedTuple)
+    haskey(ics, :q) || return false
+    typeof(ics.q) <: StateVariable || return false
+    return true
+end
+
+function GeometricBase.datatype(equ::_PoissonOrMetriplecticODE, ics::NamedTuple)
+    @assert check_initial_conditions(equ, ics)
+    return eltype(ics.q)
+end
+
+function GeometricBase.arrtype(equ::_PoissonOrMetriplecticODE, ics::NamedTuple)
+    @assert check_initial_conditions(equ, ics)
+    typeof(ics.q)
+end
+
+function _get_poisson(equ::_PoissonOrMetriplecticODE, params)
+    (out, t, q, g) -> equ.poisson(out, t, q, g, params)
+end
+_get_h(equ::_PoissonOrMetriplecticODE, params) = (t, q) -> equ.hamiltonian(t, q, params)
+_get_∇H(equ::_PoissonOrMetriplecticODE, params) = (g, t, q) -> equ.∇H(g, t, q, params)
+_get_v(equ::_PoissonOrMetriplecticODE, params) = (v, t, q) -> equ.v(v, t, q, params)
+_get_v̄(equ::_PoissonOrMetriplecticODE, params) = (v, t, q) -> equ.v̄(v, t, q, params)
+function _get_poisson_directional(equ::_PoissonOrMetriplecticODE, params)
+    (out, t, q, g, dq) -> equ.poisson_directional(out, t, q, g, dq, params)
+end
+function _get_jacobian(equ::_PoissonOrMetriplecticODE, params)
+    (J, t, q) -> equ.jacobian(J, t, q, params)
+end
+_get_invariant(::_PoissonOrMetriplecticODE, inv, params) = (t, q) -> inv(t, q, params)
+
+_initialguess(equ::_PoissonOrMetriplecticODE) = (v = equ.v̄,)
+function _initialguess(equ::_PoissonOrMetriplecticODE, params::OptionalParameters)
+    (v = _get_v̄(equ, params),)
+end
+
+function GeometricBase.periodicity(prob::_PoissonOrMetriplecticProblem)
+    (q = periodicity(equation(prob)),)
+end
+
+function compute_vectorfields!(state::State, prob::_PoissonOrMetriplecticProblem)
+    hasinitialguess(prob) ||
+        throw(ArgumentError("$(nameof(equtype(prob)))Problem has no initial guess vector field v̄"))
+    initialguess(prob).v(state.q̇, state.t, state.q, parameters(prob))
 end

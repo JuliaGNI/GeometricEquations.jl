@@ -5,6 +5,47 @@ const _Timespan = Union{Tuple, Number, AbstractArray}
 struct _DefaultInitialGuess end
 const _DEFAULT_VBAR = _DefaultInitialGuess()
 
+function _root_parent(x::AbstractArray)
+    p = parent(x)
+    return p === x ? x : _root_parent(p)
+end
+_root_parent(x) = x
+
+function _might_alias(a::AbstractArray, b::AbstractArray)
+    Base.mightalias(a, b) || Base.mightalias(_root_parent(a), _root_parent(b))
+end
+
+function _matvec_kernel!(out::AbstractVector, S::AbstractMatrix, g::AbstractVector, n::Int)
+    T_out = eltype(out)
+    T_acc = promote_type(eltype(S), eltype(g), T_out)
+    if T_acc === T_out && isconcretetype(T_out)
+        fill!(out, zero(T_out))
+        @inbounds for j in 1:n
+            gj = convert(T_acc, g[j])
+            for i in 1:n
+                out[i] += convert(T_acc, S[i, j]) * gj
+            end
+        end
+    elseif isconcretetype(T_acc)
+        @inbounds for i in 1:n
+            acc = zero(T_acc)
+            for j in 1:n
+                acc += convert(T_acc, S[i, j]) * convert(T_acc, g[j])
+            end
+            out[i] = acc
+        end
+    else
+        @inbounds for i in 1:n
+            acc = false
+            for j in 1:n
+                acc += S[i, j] * g[j]
+            end
+            out[i] = acc
+        end
+    end
+    return out
+end
+
 struct _ConstantBracketAction{MT <: AbstractMatrix} <: Function
     matrix::MT
 
@@ -12,7 +53,7 @@ struct _ConstantBracketAction{MT <: AbstractMatrix} <: Function
         Base.require_one_based_indexing(S)
         size(S, 1) == size(S, 2) ||
             throw(ArgumentError("constant bracket matrix must be square, got size $(size(S))"))
-        all(isfinite, S) ||
+        all(x -> x isa Number && isfinite(x), S) ||
             throw(ArgumentError("constant bracket matrix entries must be finite"))
         M = copy(S)
         new{typeof(M)}(M)
@@ -26,19 +67,14 @@ function (A::_ConstantBracketAction)(out::AbstractVector, t, q, g::AbstractVecto
         throw(DimensionMismatch("constant bracket input vector g has length $(length(g)), expected $n"))
     length(out) == n ||
         throw(DimensionMismatch("constant bracket output vector out has length $(length(out)), expected $n"))
-    g_u = Base.unalias(out, g)
-    fill!(out, zero(eltype(out)))
-    S = A.matrix
-    @inbounds for j in 1:n
-        gj = g_u[j]
-        for i in 1:n
-            out[i] += S[i, j] * gj
-        end
-    end
-    return out
+    g_u = _might_alias(out, g) ? collect(g) : g
+    return _matvec_kernel!(out, A.matrix, g_u, n)
 end
 
 Base.:(==)(a::_ConstantBracketAction, b::_ConstantBracketAction) = a.matrix == b.matrix
+function Base.isequal(a::_ConstantBracketAction, b::_ConstantBracketAction)
+    isequal(a.matrix, b.matrix)
+end
 function Base.hash(a::_ConstantBracketAction, h::UInt)
     hash(a.matrix, hash(:_ConstantBracketAction, h))
 end
@@ -74,12 +110,21 @@ function (f::_PoissonVectorField)(v, t, q, params)
     T = promote_type(eltype(v), eltype(q))
     g = fill!(similar(v, T), zero(T))
     f.∇H(g, t, q, params)
-    f.poisson(v, t, q, g, params)
+    if _might_alias(v, q)
+        vp = fill!(similar(v, T), zero(T))
+        f.poisson(vp, t, q, g, params)
+        v .= vp
+    else
+        f.poisson(v, t, q, g, params)
+    end
     return v
 end
 
 function Base.:(==)(a::_PoissonVectorField, b::_PoissonVectorField)
     a.poisson == b.poisson && a.∇H == b.∇H
+end
+function Base.isequal(a::_PoissonVectorField, b::_PoissonVectorField)
+    isequal(a.poisson, b.poisson) && isequal(a.∇H, b.∇H)
 end
 function Base.hash(a::_PoissonVectorField, h::UInt)
     hash(a.poisson, hash(a.∇H, hash(:_PoissonVectorField, h)))
@@ -144,7 +189,7 @@ $(poisson_ode_equations)
 * `hamiltonian`: function computing the Hamiltonian ``H(t, q, \\text{params})``
 * `∇H`: optional in-place gradient of the Hamiltonian
 * `v`: optional in-place vector field (auto-derived from `poisson` and `∇H` when `v === nothing` and `∇H !== nothing`)
-* `v̄`: optional initial-guess vector field (defaults to `v`)
+* `v̄`: optional initial-guess vector field (defaults to the effective `v`, including auto-derived `v`, when omitted; pass `v̄ = nothing` to disable)
 * `hessian`: optional in-place Hessian of ``H``
 * `poisson_directional`: optional directional derivative of ``P(t, q) g`` with respect to ``q`` along ``\\delta q``
 * `jacobian`: optional in-place Jacobian of ``v``
@@ -156,14 +201,16 @@ $(poisson_ode_equations)
 
 ```julia
 PoissonODE(poisson, hamiltonian;
-    ∇H = nothing, v = nothing, v̄ = v,
+    ∇H = nothing, v = nothing, v̄ = ...,
     hessian = nothing, poisson_directional = nothing, jacobian = nothing,
     constant_bracket = nothing,
     invariants = NullInvariants(), parameters = NullParameters(), periodicity = NullPeriodicity())
 PoissonODE(S::AbstractMatrix, hamiltonian; kwargs...)
 ```
-`constant_bracket` defaults to `false` for a callable `poisson` and `true` for a constant square
-finite `AbstractMatrix` `S`, which is copied into an internal callable action.
+When `v̄` is omitted, it defaults to the effective vector field `v` (including the auto-derived
+vector field when `v === nothing` and `∇H !== nothing`); pass `v̄ = nothing` to omit the initial
+guess. `constant_bracket` defaults to `false` for a callable `poisson` and `true` for a constant
+square finite `AbstractMatrix` `S`, which is copied into an internal callable action.
 
 ### Function Definitions
 
@@ -222,7 +269,7 @@ function PoissonODE(
         constant_bracket::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters::OptionalParameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     _poisson, constP = _wrap_bracket(
         poisson, constant_bracket, "poisson", "constant_bracket")
     _v = v === nothing && ∇H !== nothing ? _PoissonVectorField(_poisson, ∇H) : v
@@ -246,6 +293,21 @@ function Base.:(==)(e1::PoissonODE, e2::PoissonODE)
         e1.invariants == e2.invariants &&
         e1.parameters == e2.parameters &&
         e1.periodicity == e2.periodicity
+end
+
+function Base.isequal(e1::PoissonODE, e2::PoissonODE)
+    isequal(isconstantbracket(e1), isconstantbracket(e2)) &&
+        isequal(e1.poisson, e2.poisson) &&
+        isequal(e1.hamiltonian, e2.hamiltonian) &&
+        isequal(e1.∇H, e2.∇H) &&
+        isequal(e1.v, e2.v) &&
+        isequal(e1.v̄, e2.v̄) &&
+        isequal(e1.hessian, e2.hessian) &&
+        isequal(e1.poisson_directional, e2.poisson_directional) &&
+        isequal(e1.jacobian, e2.jacobian) &&
+        isequal(e1.invariants, e2.invariants) &&
+        isequal(e1.parameters, e2.parameters) &&
+        isequal(e1.periodicity, e2.periodicity)
 end
 
 function Base.hash(e::PoissonODE, h::UInt)
@@ -310,26 +372,11 @@ function Base.show(io::IO, equation::PoissonODE)
     print(io, "   ", invariants(equation))
 end
 
-function initialstate(
-        equ::PoissonODE, t::InitialTime, ics::NamedTuple, params::OptionalParameters)
-    (q = _statevariable(ics.q, periodicity(equ)),)
-end
-
-function initialstate(equ::PoissonODE, q₀::InitialState)
-    initialstate(equ, (q = q₀,))
-end
-
-function initialstate(equ::PoissonODE, q₀::InitialStateVector)
-    [initialstate(equ, q) for q in q₀]
-end
-
-function check_initial_conditions(::PoissonODE, ics::NamedTuple)
-    haskey(ics, :q) || return false
-    typeof(ics.q) <: StateVariable || return false
-    return true
-end
-
 function check_methods(equ::PoissonODE, timespan, ics, params)
+    if equ.poisson isa _ConstantBracketAction &&
+       size(equ.poisson.matrix, 1) != length(ics.q)
+        return false
+    end
     vf = vectorfield(ics.q)
     t0 = timespan[begin]
     applicable(equ.poisson, vf, t0, ics.q, ics.q, params) || return false
@@ -350,27 +397,7 @@ function check_methods(equ::PoissonODE, timespan, ics, params)
     return true
 end
 
-function GeometricBase.datatype(equ::PoissonODE, ics::NamedTuple)
-    @assert check_initial_conditions(equ, ics)
-    return eltype(ics.q)
-end
-
-function GeometricBase.arrtype(equ::PoissonODE, ics::NamedTuple)
-    @assert check_initial_conditions(equ, ics)
-    typeof(ics.q)
-end
-
-_get_poisson(equ::PoissonODE, params) = (out, t, q, g) -> equ.poisson(out, t, q, g, params)
-_get_h(equ::PoissonODE, params) = (t, q) -> equ.hamiltonian(t, q, params)
-_get_∇H(equ::PoissonODE, params) = (g, t, q) -> equ.∇H(g, t, q, params)
-_get_v(equ::PoissonODE, params) = (v, t, q) -> equ.v(v, t, q, params)
-_get_v̄(equ::PoissonODE, params) = (v, t, q) -> equ.v̄(v, t, q, params)
 _get_hessian(equ::PoissonODE, params) = (H, t, q) -> equ.hessian(H, t, q, params)
-function _get_poisson_directional(equ::PoissonODE, params)
-    (out, t, q, g, dq) -> equ.poisson_directional(out, t, q, g, dq, params)
-end
-_get_jacobian(equ::PoissonODE, params) = (J, t, q) -> equ.jacobian(J, t, q, params)
-_get_invariant(::PoissonODE, inv, params) = (t, q) -> inv(t, q, params)
 
 function _functions(equ::PoissonODE)
     (
@@ -403,9 +430,6 @@ function GeometricBase.functions(equ::PoissonODE, params::OptionalParameters)
     @assert check_parameters(equ, params)
     return _functions(equ, params)
 end
-
-_initialguess(equ::PoissonODE) = (v = equ.v̄,)
-_initialguess(equ::PoissonODE, params::OptionalParameters) = (v = _get_v̄(equ, params),)
 
 @doc """
 `PoissonODEProblem`: Poisson Ordinary Differential Equation Problem
@@ -447,7 +471,7 @@ function PoissonODEProblem(
         constant_bracket::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters::OptionalParameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     equ = PoissonODE(
         poisson, hamiltonian;
         ∇H, v, v̄, hessian, poisson_directional, jacobian,
@@ -455,14 +479,6 @@ function PoissonODEProblem(
         parameters = parameter_types(parameters),
         periodicity)
     EquationProblem(equ, timespan, timestep, initialstate(equ, ics...), parameters)
-end
-
-GeometricBase.periodicity(prob::PoissonODEProblem) = (q = periodicity(equation(prob)),)
-
-function compute_vectorfields!(state::State, prob::PoissonODEProblem)
-    hasinitialguess(prob) ||
-        throw(ArgumentError("PoissonODEProblem has no initial guess vector field v̄"))
-    initialguess(prob).v(state.q̇, state.t, state.q, parameters(prob))
 end
 
 @doc """
@@ -496,7 +512,7 @@ function PoissonODEEnsemble(
         constant_bracket::Union{Nothing, Bool} = nothing,
         invariants::OptionalInvariants = NullInvariants(),
         parameters = NullParameters(),
-        periodicity::OptionalPeriodicity = NullPeriodicity())
+        periodicity = NullPeriodicity())
     equ = PoissonODE(
         poisson, hamiltonian;
         ∇H, v, v̄, hessian, poisson_directional, jacobian,

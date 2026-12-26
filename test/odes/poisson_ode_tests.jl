@@ -121,6 +121,12 @@ function lv_custom_vbar(v, t, q, params)
     return v
 end
 
+function lv_custom_vbar_params(v, t, q, params)
+    v[1] = params.a * q[1]
+    v[2] = -params.d * q[2]
+    return v
+end
+
 function lv_casimir(t, q, params)
     return q[1] + q[2]
 end
@@ -241,6 +247,54 @@ end
     @test hasinitialguess(equ_no_ig) === false
     @test initialguess(equ_no_ig) == NamedTuple()
 
+    # compute_vectorfields! refuses when v !== nothing && v̄ === nothing, while convert succeeds
+    prob_no_ig = PoissonODEProblem(
+        lv_poisson, lv_hamiltonian, (0.0, 1.0), 0.1, [1.5, 2.3];
+        ∇H = lv_gradH, v̄ = nothing)
+    st_no_ig = initialstate(prob_no_ig)
+    @test_throws r"^ArgumentError: PoissonODEProblem has no initial guess" compute_vectorfields!(
+        st_no_ig, prob_no_ig)
+    ode_no_ig = convert(ODEProblem, prob_no_ig)
+    @test ode_no_ig isa ODEProblem
+    @test !hasinitialguess(ode_no_ig)
+
+    # Explicit v overrides auto-derived v even when ∇H is also supplied
+    equ_override = PoissonODE(
+        lv_poisson, lv_hamiltonian; ∇H = lv_gradH, v = lv_explicit_v)
+    @test functions(equ_override).v === lv_explicit_v
+    @test functions(equ_override).∇H === lv_gradH
+    @test initialguess(equ_override).v === lv_explicit_v
+
+    # v̄-only (v === nothing, v̄ !== nothing): convert refuses, compute_vectorfields! succeeds
+    prob_vbar_only = PoissonODEProblem(
+        lv_poisson, lv_hamiltonian, (0.0, 1.0), 0.1, [1.5, 2.3]; v̄ = lv_custom_vbar)
+    @test !hasvectorfield(prob_vbar_only)
+    @test hasinitialguess(prob_vbar_only)
+    @test_throws r"^ArgumentError: cannot convert PoissonODEProblem without vector field" convert(
+        ODEProblem, prob_vbar_only)
+    st_vbar = initialstate(prob_vbar_only)
+    compute_vectorfields!(st_vbar, prob_vbar_only)
+    ref_vbar = zeros(2)
+    lv_custom_vbar(ref_vbar, 0.0, [1.5, 2.3], NullParameters())
+    @test collect(st_vbar.q̇) == ref_vbar
+
+    # Derived v aliasing safety: v(q, t, q, params) on state-dependent bracket reading q[1] for out[2]
+    function p_reads_q1(out, t, q, g, params)
+        out[1] = (one(eltype(q)) + q[1] * q[2]) * g[2]
+        out[2] = -(one(eltype(q)) + q[1] * q[2]) * g[1]
+        return out
+    end
+    equ_al = PoissonODE(p_reads_q1, lv_hamiltonian; ∇H = lv_gradH)
+    q_alias = [1.7, 2.3]
+    v_ref_alias = zeros(2)
+    functions(equ_al).v(v_ref_alias, 0.4, q_alias, NullParameters())
+    functions(equ_al).v(q_alias, 0.4, q_alias, NullParameters())
+    @test isapprox(q_alias, v_ref_alias; rtol = 8 * eps(Float64))
+
+    sv_q_alias = StateVariable([1.7, 2.3])
+    functions(equ_al).v(sv_q_alias, 0.4, sv_q_alias, NullParameters())
+    @test isapprox(collect(sv_q_alias), v_ref_alias; rtol = 8 * eps(Float64))
+
     # Explicit v and custom v̄
     equ_explicit = PoissonODE(
         lv_poisson, lv_hamiltonian; v = lv_explicit_v, v̄ = lv_custom_vbar)
@@ -345,12 +399,31 @@ end
     p3(g_alias, 0.0, g_alias, g_alias, NullParameters())
     @test isapprox(g_alias, expected3; rtol = 8 * eps(Float64))
 
-    # StateVariable aliasing out === g
+    # StateVariable aliasing out === g and cross-wrapper aliasing
     sv_alias = StateVariable([1.3, -2.7, 4.1])
     p3(sv_alias, 0.0, sv_alias, sv_alias, NullParameters())
     @test isapprox(collect(sv_alias), expected3; rtol = 8 * eps(Float64))
 
-    # Overlapping views: out = @view buf[2:3], g = @view buf[1:2] and reversed
+    # out = buf, g = StateVariable(buf)
+    buf_a = [1.3, -2.7, 4.1]
+    sv_a = StateVariable(buf_a)
+    p3(buf_a, 0.0, buf_a, sv_a, NullParameters())
+    @test isapprox(buf_a, expected3; rtol = 8 * eps(Float64))
+
+    # out = StateVariable(buf), g = buf
+    buf_b = [1.3, -2.7, 4.1]
+    sv_b = StateVariable(buf_b)
+    p3(sv_b, 0.0, sv_b, buf_b, NullParameters())
+    @test isapprox(collect(sv_b), expected3; rtol = 8 * eps(Float64))
+
+    # Two distinct StateVariable wrappers over the same backing Vector
+    buf_c = [1.3, -2.7, 4.1]
+    sv_c1 = StateVariable(buf_c)
+    sv_c2 = StateVariable(buf_c)
+    p3(sv_c1, 0.0, sv_c1, sv_c2, NullParameters())
+    @test isapprox(collect(sv_c1), expected3; rtol = 8 * eps(Float64))
+
+    # Overlapping views: @view(buf[...]) vs @view(buf[...]) and cross-StateVariable views
     S2 = [1.2 2.5; -1.7 0.8]
     equ2 = PoissonODE(S2, lv_hamiltonian)
     p2 = functions(equ2).poisson
@@ -365,19 +438,105 @@ end
     p2(@view(buf2[1:2]), 0.0, [1.0, 2.0], @view(buf2[2:3]), NullParameters())
     @test isapprox(buf2[1:2], expected_v2; rtol = 8 * eps(Float64))
 
-    # Equality and hash agree for independently constructed constant-matrix equations & problems
+    buf3 = [1.3, -2.7, 4.1]
+    sv3 = StateVariable(buf3)
+    p2(@view(sv3[2:3]), 0.0, [1.0, 2.0], @view(buf3[1:2]), NullParameters())
+    @test isapprox(collect(sv3[2:3]), expected_v1; rtol = 8 * eps(Float64))
+
+    buf4 = [1.3, -2.7, 4.1]
+    sv4 = StateVariable(buf4)
+    p2(@view(buf4[2:3]), 0.0, [1.0, 2.0], @view(sv4[1:2]), NullParameters())
+    @test isapprox(buf4[2:3], expected_v1; rtol = 8 * eps(Float64))
+
+    # Overlapping StateVariable(@view ...) wrappers
+    z3 = fill(-Inf, 3)
+    p3_inf = fill(Inf, 3)
+    buf5 = [1.3, -2.7, 4.1]
+    sv5_out = StateVariable(
+        @view(buf5[2:3]), (@view(z3[2:3]), @view(p3_inf[2:3])), falses(2))
+    sv5_g = StateVariable(
+        @view(buf5[1:2]), (@view(z3[1:2]), @view(p3_inf[1:2])), falses(2))
+    p2(sv5_out, 0.0, [1.0, 2.0], sv5_g, NullParameters())
+    @test isapprox(collect(sv5_out), expected_v1; rtol = 8 * eps(Float64))
+
+    # Reshaped array sharing Memory wrapped in StateVariable
+    S4 = [0.1 1.2 -0.3 0.5; -1.2 0.2 0.7 -0.4; 0.3 -0.7 0.0 1.1; -0.5 0.4 -1.1 0.3]
+    p4 = functions(PoissonODE(S4, (t, q, p) -> sum(abs2, q) / 2)).poisson
+    buf_rs = [1.1, -2.3, 0.7, 3.5]
+    expected_rs = S4 * copy(buf_rs)
+    sv_rs1 = StateVariable(buf_rs)
+    sv_rs2 = StateVariable(reshape(reshape(buf_rs, 2, 2), 4))
+    p4(sv_rs1, 0.0, sv_rs1, sv_rs2, NullParameters())
+    @test isapprox(collect(sv_rs1), expected_rs; rtol = 8 * eps(Float64))
+
+    # Equality, isequal, and hash contract (including 0.0 vs -0.0)
     equ_a = PoissonODE(copy(S_orig), lv_hamiltonian; ∇H = lv_gradH)
     equ_b = PoissonODE(copy(S_orig), lv_hamiltonian; ∇H = lv_gradH)
     equ_c = PoissonODE(2 * S_orig, lv_hamiltonian; ∇H = lv_gradH)
     @test equ_a == equ_b
+    @test isequal(equ_a, equ_b)
     @test hash(equ_a) == hash(equ_b)
     @test equ_a != equ_c
+    @test !isequal(equ_a, equ_c)
+
+    equ_pos = PoissonODE([0.0 1.5; -1.5 0.0], lv_hamiltonian; ∇H = lv_gradH)
+    equ_neg = PoissonODE([-0.0 1.5; -1.5 -0.0], lv_hamiltonian; ∇H = lv_gradH)
+    @test equ_pos == equ_neg
+    @test !isequal(equ_pos, equ_neg)
+    @test !isequal(functions(equ_pos).poisson, functions(equ_neg).poisson)
+    @test !isequal(functions(equ_pos).v, functions(equ_neg).v)
+    d_eq = Dict(equ_pos => :pos, equ_neg => :neg)
+    @test d_eq[equ_pos] === :pos
+    @test d_eq[equ_neg] === :neg
+
+    equ_pos_gf = PoissonODE([0.0 1.5; -1.5 0.0], lv_hamiltonian)
+    equ_neg_gf = PoissonODE([-0.0 1.5; -1.5 -0.0], lv_hamiltonian)
+    @test equ_pos_gf == equ_neg_gf
+    @test !isequal(equ_pos_gf, equ_neg_gf)
 
     prob_a = PoissonODEProblem(
         copy(S_orig), lv_hamiltonian, (0.0, 1.0), 0.1, [1.5, 2.3]; ∇H = lv_gradH)
     prob_b = PoissonODEProblem(
         copy(S_orig), lv_hamiltonian, (0.0, 1.0), 0.1, [1.5, 2.3]; ∇H = lv_gradH)
     @test prob_a == prob_b
+
+    # Mixed-precision accumulation in _ConstantBracketAction (no premature narrowing or overflow)
+    S_mix1 = Float64[1.0 1.0 1.0; 0.0 1.0 0.0; 0.0 0.0 1.0]
+    p_mix1 = functions(PoissonODE(S_mix1, (t, q, p) -> 0.0)).poisson
+    g_mix1 = Float64[1e8, 1.0, -1e8]
+    out_mix1 = zeros(Float32, 3)
+    p_mix1(out_mix1, 0.0, g_mix1, g_mix1, NullParameters())
+    @test out_mix1 == Float32[1.0, 1.0, -1.0f8]
+
+    S_mix2 = Float64[1.0 1.0 -1.0; 0.0 0.0 0.0; 0.0 0.0 0.0]
+    p_mix2 = functions(PoissonODE(S_mix2, (t, q, p) -> 0.0)).poisson
+    g_mix2 = Float32[1e8, 1.0, 1e8]
+    out_mix2 = zeros(Float32, 3)
+    p_mix2(out_mix2, 0.0, g_mix2, g_mix2, NullParameters())
+    @test out_mix2 == Float32[1.0, 0.0, 0.0]
+
+    S_mix3 = Float64[1e20 -1e20; 0.0 0.0]
+    p_mix3 = functions(PoissonODE(S_mix3, (t, q, p) -> 0.0)).poisson
+    g_mix3 = Float32[1e20, 1e20]
+    out_mix3 = zeros(Float32, 2)
+    p_mix3(out_mix3, 0.0, g_mix3, g_mix3, NullParameters())
+    @test all(isfinite, out_mix3)
+    @test out_mix3 == Float32[0.0, 0.0]
+
+    S_wide = Float32[1.0f20 1.0f20; 0 0]
+    p_wide = functions(PoissonODE(S_wide, (t, q, p) -> 0.0)).poisson
+    g_wide = Float32[1.0f20, 1.0f20]
+    out_wide = zeros(Float64, 2)
+    p_wide(out_wide, 0.0, g_wide, g_wide, NullParameters())
+    @test all(isfinite, out_wide)
+    @test isapprox(out_wide, Float64.(S_wide) * Float64.(g_wide); rtol = 8 * eps(Float64))
+
+    # Abstract-eltype numeric Matrix{Any} bracket succeeds
+    S_any = Matrix{Any}([0.0 1.5; -1.5 0.0])
+    p_any = functions(PoissonODE(S_any, lv_hamiltonian)).poisson
+    out_any = zeros(2)
+    p_any(out_any, 0.0, [1.0, 2.0], [2.0, -4.0], NullParameters())
+    @test out_any == [-6.0, -3.0]
 
     # Mixed precision and hostile numeric scales on constant bracket
     for T in (Float32, Float64, BigFloat)
@@ -407,11 +566,30 @@ end
             @test all(isfinite, out_s)
             @test isapprox(out_s, ST * gs; rtol = 8 * eps(T))
         end
+
+        # Near floatmax(T) with sub-unit bracket stays finite
+        ST_half = T[0 0.5; -0.5 0]
+        p_half = functions(PoissonODE(ST_half, lv_hamiltonian)).poisson
+        for extreme in (floatmax(T) / 2, floatmax(T))
+            gs = T[extreme, -extreme]
+            out_e = zeros(T, 2)
+            p_half(out_e, zero(T), qT, gs, NullParameters())
+            @test all(isfinite, out_e)
+            @test isapprox(out_e, ST_half * gs; rtol = 8 * eps(T))
+        end
+
+        # Non-finite g entries propagate without crashing
+        for bad in (T(Inf), -T(Inf), T(NaN))
+            out_b = zeros(T, 2)
+            p_half(out_b, zero(T), qT, T[bad, zero(T)], NullParameters())
+            @test !all(isfinite, out_b)
+        end
     end
 end
 
 @testset "$(rpad("PoissonODE Optional Analytic Hooks and Parameters", 80))" begin
     params = (c = 0.35, a = 1.7, b = 0.9, d = 1.3, e = 0.6)
+    params2 = (c = 0.85, a = 2.4, b = 0.4, d = 0.8, e = 1.1)
     ptypes = (c = Float64, a = Float64, b = Float64, d = Float64, e = Float64)
     invs = (casimir = lv_casimir,)
     per = ([0.0, 0.0], [10.0, 10.0])
@@ -419,7 +597,7 @@ end
     equ = PoissonODE(
         lv_poisson_params, lv_hamiltonian_params;
         ∇H = lv_gradH_params,
-        v̄ = lv_custom_vbar,
+        v̄ = lv_custom_vbar_params,
         hessian = lv_hessian_params,
         poisson_directional = lv_poisson_directional_params,
         jacobian = lv_jacobian_params,
@@ -439,25 +617,64 @@ end
     @test f.jacobian === lv_jacobian_params
 
     fb = functions(equ, params)
+    fb2 = functions(equ, params2)
     q = [1.5, 2.3]
     g = [0.7, -1.1]
     dq = [0.2, -0.5]
     t = 0.4
 
-    H1, H2 = zeros(2, 2), zeros(2, 2)
+    # Verify every callback in functions(equ, params) and initialguess(equ, params) forwards params
+    p1, p2_ref, p_alt = zeros(2), zeros(2), zeros(2)
+    fb.poisson(p1, t, q, g)
+    lv_poisson_params(p2_ref, t, q, g, params)
+    fb2.poisson(p_alt, t, q, g)
+    @test p1 == p2_ref
+    @test p1 != p_alt
+
+    @test fb.h(t, q) == lv_hamiltonian_params(t, q, params)
+    @test fb.h(t, q) != fb2.h(t, q)
+
+    g1, g2_ref, g_alt = zeros(2), zeros(2), zeros(2)
+    fb.∇H(g1, t, q)
+    lv_gradH_params(g2_ref, t, q, params)
+    fb2.∇H(g_alt, t, q)
+    @test g1 == g2_ref
+    @test g1 != g_alt
+
+    v1, v2_ref, v_alt = zeros(2), zeros(2), zeros(2)
+    fb.v(v1, t, q)
+    f.v(v2_ref, t, q, params)
+    fb2.v(v_alt, t, q)
+    @test v1 == v2_ref
+    @test v1 != v_alt
+
+    vb1, vb2_ref, vb_alt = zeros(2), zeros(2), zeros(2)
+    initialguess(equ, params).v(vb1, t, q)
+    lv_custom_vbar_params(vb2_ref, t, q, params)
+    initialguess(equ, params2).v(vb_alt, t, q)
+    @test vb1 == vb2_ref
+    @test vb1 != vb_alt
+
+    H1, H2, H_alt = zeros(2, 2), zeros(2, 2), zeros(2, 2)
     fb.hessian(H1, t, q)
     lv_hessian_params(H2, t, q, params)
+    fb2.hessian(H_alt, t, q)
     @test H1 == H2
+    @test H1 != H_alt
 
-    d1, d2 = zeros(2), zeros(2)
+    d1, d2, d_alt = zeros(2), zeros(2), zeros(2)
     fb.poisson_directional(d1, t, q, g, dq)
     lv_poisson_directional_params(d2, t, q, g, dq, params)
+    fb2.poisson_directional(d_alt, t, q, g, dq)
     @test d1 == d2
+    @test d1 != d_alt
 
-    J1, J2 = zeros(2, 2), zeros(2, 2)
+    J1, J2, J_alt = zeros(2, 2), zeros(2, 2), zeros(2, 2)
     fb.jacobian(J1, t, q)
     lv_jacobian_params(J2, t, q, params)
+    fb2.jacobian(J_alt, t, q)
     @test J1 == J2
+    @test J1 != J_alt
 
     invs_bound = invariants(equ, params)
     @test invs_bound.casimir(t, q) == lv_casimir(t, q, params)
@@ -465,7 +682,7 @@ end
     prob = PoissonODEProblem(
         lv_poisson_params, lv_hamiltonian_params, (0.0, 1.0), 0.1, q;
         ∇H = lv_gradH_params,
-        v̄ = lv_custom_vbar,
+        v̄ = lv_custom_vbar_params,
         hessian = lv_hessian_params,
         poisson_directional = lv_poisson_directional_params,
         jacobian = lv_jacobian_params,
@@ -478,7 +695,20 @@ end
     @test functions(prob).hessian === lv_hessian_params
     @test functions(prob).poisson_directional === lv_poisson_directional_params
     @test functions(prob).jacobian === lv_jacobian_params
-    @test initialguess(prob).v === lv_custom_vbar
+    @test initialguess(prob).v === lv_custom_vbar_params
+
+    # Mixed-type periodicity matches ODE / promote_periodicity
+    per_mixed = ([0, 0], [10.0, 10.0])
+    ode_mixed = ODE(lv_explicit_v; periodicity = per_mixed)
+    equ_mixed = PoissonODE(lv_poisson, lv_hamiltonian; periodicity = per_mixed)
+    prob_mixed = PoissonODEProblem(
+        lv_poisson, lv_hamiltonian, (0.0, 1.0), 0.1, q; periodicity = per_mixed)
+    ens_mixed = PoissonODEEnsemble(
+        lv_poisson, lv_hamiltonian, (0.0, 1.0), 0.1, [q, q]; periodicity = per_mixed)
+    @test hasperiodicity(equ_mixed)
+    @test periodicity(equ_mixed) == periodicity(ode_mixed)
+    @test periodicity(prob_mixed) == (q = periodicity(ode_mixed),)
+    @test periodicity(equation(ens_mixed)) == periodicity(ode_mixed)
 end
 
 @testset "$(rpad("PoissonODE Validation, Edge Cases, and check_methods", 80))" begin
@@ -493,6 +723,10 @@ end
         [0.0 Inf; 0.0 0.0], lv_hamiltonian)
     @test_throws r"^ArgumentError: constant bracket matrix entries must be finite" PoissonODE(
         [0.0 -Inf; 0.0 0.0], lv_hamiltonian)
+    @test_throws r"^ArgumentError: constant bracket matrix entries must be finite" PoissonODE(
+        Matrix{Any}([0.0 missing; 0.0 0.0]), lv_hamiltonian)
+    @test_throws r"^ArgumentError: constant bracket matrix entries must be finite" PoissonODE(
+        Matrix{Any}([0.0 nothing; 0.0 0.0]), lv_hamiltonian)
     @test_throws r"^ArgumentError: offset arrays are not supported" PoissonODE(
         ZeroBasedMatrix([0.0 1.0; -1.0 0.0]), lv_hamiltonian)
 
@@ -580,6 +814,13 @@ end
     @test !check_methods(PoissonODE(lv_poisson, lv_hamiltonian; jacobian = bad_jac), ts, ics, np)
     @test_throws r"^AssertionError: check_methods" PoissonODEProblem(
         lv_poisson, lv_hamiltonian, ts, 0.1, [1.5, 2.3]; jacobian = bad_jac)
+
+    # Constant-matrix dimension mismatch rejected by check_methods
+    @test !check_methods(
+        PoissonODE([0.0 1.5; -1.5 0.0], lv_hamiltonian), ts, (q = StateVariable([
+            1.0, 2.0, 3.0]),), np)
+    @test_throws r"^AssertionError: check_methods" PoissonODEProblem(
+        [0.0 1.5; -1.5 0.0], lv_hamiltonian, ts, 0.1, [1.0, 2.0, 3.0])
 end
 
 @testset "$(rpad("PoissonODEProblem and PoissonODEEnsemble", 80))" begin
@@ -611,4 +852,16 @@ end
     ens_c = PoissonODEEnsemble(S, lv_hamiltonian, (0.0, 1.0), 0.1, ics_arr; ∇H = lv_gradH)
     @test isconstantbracket(ens_c) === true
     @test length(collect(ens_c)) == 2
+
+    # Ensemble with per-sample parameters vector
+    p_vec = [
+        (c = 0.25, a = 1.7, b = 0.9, d = 1.3, e = 0.6),
+        (c = 0.55, a = 2.1, b = 0.7, d = 1.1, e = 0.8)
+    ]
+    ens_p = PoissonODEEnsemble(
+        lv_poisson_params, lv_hamiltonian_params, (0.0, 1.0), 0.1, ics_arr;
+        ∇H = lv_gradH_params, parameters = p_vec)
+    @test nsamples(ens_p) == 2
+    @test parameters(problem(ens_p, 1)) == p_vec[1]
+    @test parameters(problem(ens_p, 2)) == p_vec[2]
 end

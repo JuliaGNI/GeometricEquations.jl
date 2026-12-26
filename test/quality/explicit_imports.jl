@@ -10,7 +10,7 @@ const NON_PUBLIC_IMPORTS = (
 const NON_PUBLIC_QUALIFIED = (
     :AbstractCartesianIndex, # Base
     :BitInteger,             # Base
-    :unalias                 # Base
+    :mightalias              # Base
 )
 
 # Stale explicit imports, imports and qualified accesses through non-owning modules,
