@@ -1,3 +1,4 @@
+using GeometricBase: VectorfieldVariable
 using GeometricEquations
 using GeometricEquations: check_methods
 using Test
@@ -572,8 +573,9 @@ end
     @test out_any_sz == Float32[0.0, 0.0]
     @test !signbit(out_any_sz[1])
 
-    # Non-aliased constant bracket action allocates zero bytes for non-Vector AbstractVectors
-    if Base.JLOptions().check_bounds == 0  # skipped where a run forces --check-bounds=yes
+    # Non-aliased constant bracket action allocates zero bytes for non-Vector AbstractVectors.
+    # Skipped where a run forces --check-bounds=yes or code coverage.
+    if Base.JLOptions().check_bounds == 0 && Base.JLOptions().code_coverage == 0
         function _min_allocated(f::F, args...; n::Int = 5) where {F}
             f(args...)
             best = typemax(Int)
