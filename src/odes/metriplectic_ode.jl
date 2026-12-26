@@ -84,9 +84,9 @@ metric_directional(out, t, q, g, dq, params)
 jacobian(J, t, q, params)
 ```
 When `v` is omitted and every present generating potential has its gradient supplied (`∇S` always,
-and `∇H` when `poisson !== nothing`), a default vector field `v!` is derived that allocates
+and `∇H` when `poisson !== nothing`), a default vector field `v` is derived that allocates
 temporary scratch vectors per call. Performance-sensitive callers that require zero allocations
-in `v!` can supply `v` explicitly.
+in `v` can supply `v` explicitly.
 """
 
 @doc """
@@ -436,7 +436,7 @@ function check_methods(equ::MetriplecticODE, timespan, ics, params)
     equ.v === nothing || applicable(equ.v, vf, t0, ics.q, params) || return false
     equ.v̄ === nothing || applicable(equ.v̄, vf, t0, ics.q, params) || return false
     if equ.hessian_H !== nothing || equ.hessian_S !== nothing || equ.jacobian !== nothing
-        mat = Matrix{eltype(ics.q)}(undef, length(ics.q), length(ics.q))
+        mat = Matrix{eltype(ics.q)}(undef, 0, 0)
         equ.hessian_H === nothing ||
             applicable(equ.hessian_H, mat, t0, ics.q, params) || return false
         equ.hessian_S === nothing ||

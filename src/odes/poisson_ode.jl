@@ -113,9 +113,9 @@ hessian(H, t, q, params)
 poisson_directional(out, t, q, g, dq, params)
 jacobian(J, t, q, params)
 ```
-When `v` is omitted and `∇H` is supplied, a default vector field `v!` is derived that computes
+When `v` is omitted and `∇H` is supplied, a default vector field `v` is derived that computes
 `∇H` into a freshly allocated temporary gradient vector and applies `poisson`. Performance-sensitive
-callers that require zero allocations in `v!` can supply `v` explicitly.
+callers that require zero allocations in `v` can supply `v` explicitly.
 """
 
 @doc """
@@ -338,7 +338,7 @@ function check_methods(equ::PoissonODE, timespan, ics, params)
     equ.v === nothing || applicable(equ.v, vf, t0, ics.q, params) || return false
     equ.v̄ === nothing || applicable(equ.v̄, vf, t0, ics.q, params) || return false
     if equ.hessian !== nothing || equ.jacobian !== nothing
-        mat = Matrix{eltype(ics.q)}(undef, length(ics.q), length(ics.q))
+        mat = Matrix{eltype(ics.q)}(undef, 0, 0)
         equ.hessian === nothing || applicable(equ.hessian, mat, t0, ics.q, params) ||
             return false
         equ.jacobian === nothing || applicable(equ.jacobian, mat, t0, ics.q, params) ||
