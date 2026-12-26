@@ -531,6 +531,38 @@ end
     @test all(isfinite, out_wide)
     @test isapprox(out_wide, Float64.(S_wide) * Float64.(g_wide); rtol = 8 * eps(Float64))
 
+    # Concrete wider accumulator preserves S * g signed-zero semantics and avoids pre-promotion wraparound
+    for (TS, Tg, Tout) in (
+        (Float64, Float32, Float32),
+        (BigFloat, Float64, Float64),
+        (BigFloat, Float32, Float32)
+    )
+        S_sz = TS[-zero(TS) -zero(TS); zero(TS) zero(TS)]
+        p_sz = functions(PoissonODE(S_sz, (t, q, p) -> 0.0)).poisson
+        g_sz = Tg[one(Tg), one(Tg)]
+        out_sz = zeros(Tout, 2)
+        p_sz(out_sz, 0.0, g_sz, g_sz, NullParameters())
+        @test out_sz == zeros(Tout, 2)
+        @test !signbit(out_sz[1])
+        @test signbit(out_sz[1]) === signbit((S_sz * g_sz)[1])
+    end
+
+    S_sz1 = Float64[-0.0;;]
+    p_sz1 = functions(PoissonODE(S_sz1, (t, q, p) -> 0.0)).poisson
+    g_sz1 = Float32[1.0f0]
+    out_sz1 = zeros(Float32, 1)
+    p_sz1(out_sz1, 0.0, g_sz1, g_sz1, NullParameters())
+    @test out_sz1 == Float32[0.0]
+    @test !signbit(out_sz1[1])
+    @test signbit(out_sz1[1]) === signbit((S_sz1 * g_sz1)[1])
+
+    S_wrap = Complex{Int8}[100 + 0im 0; 0 0]
+    p_wrap = functions(PoissonODE(S_wrap, (t, q, p) -> 0.0)).poisson
+    g_wrap = Int8[2, 0]
+    out_wrap = zeros(Float32, 2)
+    p_wrap(out_wrap, 0.0, g_wrap, g_wrap, NullParameters())
+    @test out_wrap == Float32[200.0, 0.0]
+
     # Abstract-eltype numeric Matrix{Any} bracket succeeds
     S_any = Matrix{Any}([0.0 1.5; -1.5 0.0])
     p_any = functions(PoissonODE(S_any, lv_hamiltonian)).poisson
