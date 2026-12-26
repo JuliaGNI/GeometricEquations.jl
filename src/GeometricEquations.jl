@@ -36,20 +36,22 @@ export AbstractProblemODE, AbstractProblemPODE, AbstractProblemIODE, AbstractPro
        AbstractProblemSDE, AbstractProblemPSDE, AbstractProblemSPSDE,
        AbstractProblemDELE
 
-export ODE, IODE, PODE, HODE, LODE, SODE
+export ODE, IODE, PODE, HODE, LODE, SODE, PoissonODE, MetriplecticODE
 export DAE, IDAE, PDAE, HDAE, LDAE
 export SDE, PSDE, SPSDE
 export DELE
 
 export ODEProblem, IODEProblem, PODEProblem,
-       HODEProblem, LODEProblem, SODEProblem
+       HODEProblem, LODEProblem, SODEProblem,
+       PoissonODEProblem, MetriplecticODEProblem
 export DAEProblem, IDAEProblem, PDAEProblem,
        HDAEProblem, LDAEProblem
 export SDEProblem, PSDEProblem, SPSDEProblem
 export DELEProblem
 
 export ODEEnsemble, IODEEnsemble, PODEEnsemble,
-       HODEEnsemble, LODEEnsemble, SODEEnsemble
+       HODEEnsemble, LODEEnsemble, SODEEnsemble,
+       PoissonODEEnsemble, MetriplecticODEEnsemble
 export DAEEnsemble, IDAEEnsemble, PDAEEnsemble,
        HDAEEnsemble, LDAEEnsemble
 export SDEEnsemble, PSDEEnsemble, SPSDEEnsemble
@@ -69,7 +71,8 @@ export noise, noisedims
 
 export hassolution, hasvectorfield, hasinitialguess, hasprimary, hassecondary,
        hasinvariants, hasparameters, hasperiodicity,
-       hashamiltonian, haslagrangian
+       hashamiltonian, haslagrangian,
+       haspoisson, hasmetric, hasentropy, isconstantbracket
 
 include("utils.jl")
 
@@ -84,6 +87,8 @@ include("odes/hode.jl")
 include("odes/iode.jl")
 include("odes/lode.jl")
 include("odes/pode.jl")
+include("odes/poisson_ode.jl")
+include("odes/metriplectic_ode.jl")
 
 include("daes/dae.jl")
 include("daes/hdae.jl")

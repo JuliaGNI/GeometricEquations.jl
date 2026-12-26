@@ -8,6 +8,8 @@ if "core" in GROUPS
     @safetestset "Utility Functions" include("utils.jl")
     @safetestset "Abstract Equation" include("geometric_equation.jl")
     @safetestset "Ordinary Differential Equations" include("odes/odes.jl")
+    @safetestset "Poisson Ordinary Differential Equations" include("odes/poisson_ode_tests.jl")
+    @safetestset "Metriplectic Ordinary Differential Equations" include("odes/metriplectic_ode_tests.jl")
     @safetestset "Differential Algebraic Equations" include("daes/daes.jl")
     @safetestset "Stochastic Differential Equations" include("sdes/sdes.jl")
     @safetestset "Stochastic Processes" include("sdes/processes.jl")

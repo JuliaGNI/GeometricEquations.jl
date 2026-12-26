@@ -25,6 +25,8 @@ GeometricEquations.ntimesteps
 - [`IODEProblem`](@ref)
 - [`LODEProblem`](@ref)
 - [`SODEProblem`](@ref)
+- [`PoissonODEProblem`](@ref)
+- [`MetriplecticODEProblem`](@ref)
 
 ```@docs
 ODEProblem
@@ -33,6 +35,8 @@ HODEProblem
 IODEProblem
 LODEProblem
 SODEProblem
+PoissonODEProblem
+MetriplecticODEProblem
 ```
 
 

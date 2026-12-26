@@ -17,6 +17,8 @@ EnsembleProblem
 - [`IODEEnsemble`](@ref)
 - [`LODEEnsemble`](@ref)
 - [`SODEEnsemble`](@ref)
+- [`PoissonODEEnsemble`](@ref)
+- [`MetriplecticODEEnsemble`](@ref)
 
 ```@docs
 ODEEnsemble
@@ -25,6 +27,8 @@ HODEEnsemble
 IODEEnsemble
 LODEEnsemble
 SODEEnsemble
+PoissonODEEnsemble
+MetriplecticODEEnsemble
 ```
 
 

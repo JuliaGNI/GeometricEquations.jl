@@ -37,6 +37,10 @@ Equations have several traits:
 | `hasperiodicity(::GeometricEquation)`|               |   
 | `hashamiltonian(::GeometricEquation)`|               |   
 | `haslagrangian(::GeometricEquation)` |               |  
+| `haspoisson(::GeometricEquation)`    |               |
+| `hasmetric(::GeometricEquation)`     |               |
+| `hasentropy(::GeometricEquation)`    |               |
+| `isconstantbracket(::GeometricEquation)` |           |
 
 Equations should implement some convenience functions for accessing their data:
 
@@ -64,6 +68,8 @@ HODE
 IODE
 LODE
 SODE
+PoissonODE
+MetriplecticODE
 ```
 
 
