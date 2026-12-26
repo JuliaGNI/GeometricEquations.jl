@@ -43,3 +43,7 @@ getperiodicity(prob::GeometricProblem) = getperiodicity(equation(prob))
 
 hashamiltonian(prob::GeometricProblem) = hashamiltonian(equation(prob))
 haslagrangian(prob::GeometricProblem) = haslagrangian(equation(prob))
+haspoisson(prob::GeometricProblem) = haspoisson(equation(prob))
+hasmetric(prob::GeometricProblem) = hasmetric(equation(prob))
+hasentropy(prob::GeometricProblem) = hasentropy(equation(prob))
+isconstantbracket(prob::GeometricProblem) = isconstantbracket(equation(prob))

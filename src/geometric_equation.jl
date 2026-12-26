@@ -175,6 +175,10 @@ hasperiodicity(::GeometricEquation) = false
 
 hashamiltonian(::GeometricEquation) = false
 haslagrangian(::GeometricEquation) = false
+haspoisson(::GeometricEquation) = false
+hasmetric(::GeometricEquation) = false
+hasentropy(::GeometricEquation) = false
+isconstantbracket(::GeometricEquation) = false
 
 function GeometricBase.datatype(equ::GeometricEquation, ics::NamedTuple)
     error("datatype(::GeometricEquation, ::NamedTuple) not implemented for ", typeof(equ), ".")

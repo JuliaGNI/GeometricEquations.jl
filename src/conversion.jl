@@ -91,3 +91,13 @@ function Base.convert(::Type{IODEProblem}, prob::LODEProblem)
         v̄ = equation(prob).v̄, f̄ = equation(prob).f̄, invariants = invariants(equation(prob)),
         parameters = parameters(prob), periodicity = periodicity(equation(prob)))
 end
+
+function Base.convert(::Type{ODEProblem},
+        prob::Union{PoissonODEProblem, MetriplecticODEProblem})
+    hasvectorfield(prob) ||
+        throw(ArgumentError("cannot convert $(nameof(equtype(prob)))Problem without vector field v to ODEProblem"))
+    equ = equation(prob)
+    ODEProblem(equ.v, timespan(prob), timestep(prob), prob.ics;
+        v̄ = equ.v̄, invariants = invariants(equ), parameters = parameters(prob),
+        periodicity = periodicity(equ))
+end
