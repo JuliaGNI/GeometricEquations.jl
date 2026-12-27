@@ -192,6 +192,7 @@ end
     @test hasmetric(equ) === true
     @test hasentropy(equ) === true
     @test isconstantbracket(equ) === false
+    @test isconstantmetric(equ) === false
     @test hasvectorfield(equ) === true
     @test hasinitialguess(equ) === true
     @test hassolution(equ) === false
@@ -202,6 +203,7 @@ end
     @test hasmetric(prob) === true
     @test hasentropy(prob) === true
     @test isconstantbracket(prob) === false
+    @test isconstantmetric(prob) === false
     @test hasvectorfield(prob) === true
     @test hasinitialguess(prob) === true
 
@@ -253,20 +255,54 @@ end
         copy(S_const), copy(G_const), mp_hamiltonian, mp_entropy;
         ∇H = mp_gradH, ∇S = mp_gradS)
     @test isconstantbracket(equ_cc) === true
+    @test isconstantmetric(equ_cc) === true
     @test equ_cc == equ_cc2
     @test isequal(equ_cc, equ_cc2)
     @test hash(equ_cc) == hash(equ_cc2)
 
+    prob_cc = MetriplecticODEProblem(
+        copy(S_const), copy(G_const), mp_hamiltonian, mp_entropy,
+        (0.0, 1.0), 0.1, [1.2, -0.7, 2.1];
+        ∇H = mp_gradH, ∇S = mp_gradS)
+    @test isconstantbracket(prob_cc) === true
+    @test isconstantmetric(prob_cc) === true
+
     # constant_metric = true vs false and constant_bracket = true vs false distinguish equality
     equ_cm_t = MetriplecticODE(mp_metric, mp_entropy; constant_metric = true)
     equ_cm_f = MetriplecticODE(mp_metric, mp_entropy; constant_metric = false)
+    @test isconstantmetric(equ_cm_t) === true
+    @test isconstantmetric(equ_cm_f) === false
     @test equ_cm_t != equ_cm_f
     @test !isequal(equ_cm_t, equ_cm_f)
+    @test hash(equ_cm_t) != hash(equ_cm_f)
+
+    equ_full_cm_t = MetriplecticODE(
+        mp_poisson, mp_metric, mp_hamiltonian, mp_entropy; constant_metric = true)
+    equ_full_cm_f = MetriplecticODE(
+        mp_poisson, mp_metric, mp_hamiltonian, mp_entropy; constant_metric = false)
+    @test isconstantmetric(equ_full_cm_t) === true
+    @test isconstantbracket(equ_full_cm_t) === false
+    @test isconstantmetric(equ_full_cm_f) === false
+    @test equ_full_cm_t != equ_full_cm_f
+
+    prob_full_cm_t = MetriplecticODEProblem(
+        mp_poisson, mp_metric, mp_hamiltonian, mp_entropy,
+        (0.0, 1.0), 0.1, [1.2, -0.7, 2.1]; constant_metric = true)
+    prob_full_cm_f = MetriplecticODEProblem(
+        mp_poisson, mp_metric, mp_hamiltonian, mp_entropy,
+        (0.0, 1.0), 0.1, [1.2, -0.7, 2.1]; constant_metric = false)
+    @test isconstantmetric(prob_full_cm_t) === true
+    @test isconstantbracket(prob_full_cm_t) === false
+    @test isconstantmetric(prob_full_cm_f) === false
 
     equ_cb_t = MetriplecticODE(
         mp_poisson, mp_metric, mp_hamiltonian, mp_entropy; constant_bracket = true)
     equ_cb_f = MetriplecticODE(
         mp_poisson, mp_metric, mp_hamiltonian, mp_entropy; constant_bracket = false)
+    @test isconstantbracket(equ_cb_t) === true
+    @test isconstantmetric(equ_cb_t) === false
+    @test isconstantbracket(equ_cb_f) === false
+    @test isconstantmetric(equ_cb_f) === false
     @test equ_cb_t != equ_cb_f
     @test !isequal(equ_cb_t, equ_cb_f)
 
@@ -353,8 +389,12 @@ end
         @test f_i.v === nothing
     end
 
-    # show works cleanly
-    @test occursin("Metriplectic", sprint(show, equ))
+    # show works cleanly and displays constant metric status
+    s_var = sprint(show, equ)
+    s_const = sprint(show, equ_cc)
+    @test occursin("Metriplectic", s_var)
+    @test occursin(r"Metric bracket:.*\(constant = false\)", s_var)
+    @test occursin(r"Metric bracket:.*\(constant = true\)", s_const)
 end
 
 @testset "$(rpad("MetriplecticODE Purely Dissipative Mode", 80))" begin
@@ -367,6 +407,8 @@ end
     @test haspoisson(equ2) === false
     @test hashamiltonian(equ2) === false
     @test isconstantbracket(equ2) === false
+    @test isconstantmetric(equ2) === false
+    @test isconstantmetric(equ4) === false
     @test hasmetric(equ2) === true
     @test hasentropy(equ2) === true
     @test hasvectorfield(equ2) === true
@@ -381,6 +423,8 @@ end
     @test haspoisson(prob2) === false
     @test hashamiltonian(prob2) === false
     @test isconstantbracket(prob2) === false
+    @test isconstantmetric(prob2) === false
+    @test isconstantmetric(prob4) === false
     @test hasmetric(prob2) === true
     @test hasentropy(prob2) === true
 
@@ -424,8 +468,21 @@ end
     @test haspoisson(equ_gc) === false
     @test hashamiltonian(equ_gc) === false
     @test isconstantbracket(equ_gc) === false
+    @test isconstantmetric(equ_gc) === true
     @test hasmetric(equ_gc) === true
     @test hasentropy(equ_gc) === true
+    prob_gc = MetriplecticODEProblem(
+        copy(G_const), mp_entropy, (0.0, 1.0), 0.1, [1.2, -0.7, 2.1]; ∇S = mp_gradS)
+    @test isconstantbracket(prob_gc) === false
+    @test isconstantmetric(prob_gc) === true
+
+    prob_diss_cm_t = MetriplecticODEProblem(
+        mp_metric, mp_entropy, (0.0, 1.0), 0.1, [1.2, -0.7, 2.1]; constant_metric = true)
+    prob_diss_cm_f = MetriplecticODEProblem(
+        mp_metric, mp_entropy, (0.0, 1.0), 0.1, [1.2, -0.7, 2.1]; constant_metric = false)
+    @test isconstantbracket(prob_diss_cm_t) === false
+    @test isconstantmetric(prob_diss_cm_t) === true
+    @test isconstantmetric(prob_diss_cm_f) === false
     q = [1.2, -0.7, 2.1]
     gS = zeros(3)
     mp_gradS(gS, 0.0, q, NullParameters())
@@ -791,6 +848,8 @@ end
     @test nsamples(ens_full) == 2
     @test haspoisson(ens_full) === true
     @test hasmetric(ens_full) === true
+    @test isconstantbracket(ens_full) === false
+    @test isconstantmetric(ens_full) === false
 
     ens_diss = MetriplecticODEEnsemble(
         mp_metric, mp_entropy, (0.0, 1.0), 0.1, [q1, q2]; ∇S = mp_gradS)
@@ -798,8 +857,35 @@ end
     @test nsamples(ens_diss) == 2
     @test haspoisson(ens_diss) === false
     @test hasmetric(ens_diss) === true
+    @test isconstantbracket(ens_diss) === false
+    @test isconstantmetric(ens_diss) === false
     @test problem(ens_diss, 1) ==
           MetriplecticODEProblem(mp_metric, mp_entropy, (0.0, 1.0), 0.1, q1; ∇S = mp_gradS)
+
+    # Constant-matrix and constant_metric=true ensembles (full and purely dissipative)
+    S_ens = [0.0 1.2 -0.5; -1.2 0.0 0.8; 0.5 -0.8 0.0]
+    G_ens = [1.5 0.2 0.0; 0.2 2.1 -0.3; 0.0 -0.3 0.9]
+    ens_full_const = MetriplecticODEEnsemble(
+        S_ens, G_ens, mp_hamiltonian, mp_entropy, (0.0, 1.0), 0.1, [q1, q2];
+        ∇H = mp_gradH, ∇S = mp_gradS)
+    @test isconstantbracket(ens_full_const) === true
+    @test isconstantmetric(ens_full_const) === true
+
+    ens_diss_const = MetriplecticODEEnsemble(
+        G_ens, mp_entropy, (0.0, 1.0), 0.1, [q1, q2]; ∇S = mp_gradS)
+    @test isconstantbracket(ens_diss_const) === false
+    @test isconstantmetric(ens_diss_const) === true
+
+    ens_full_cm = MetriplecticODEEnsemble(
+        mp_poisson, mp_metric, mp_hamiltonian, mp_entropy, (0.0, 1.0), 0.1, [q1, q2];
+        constant_metric = true)
+    @test isconstantbracket(ens_full_cm) === false
+    @test isconstantmetric(ens_full_cm) === true
+
+    ens_diss_cm = MetriplecticODEEnsemble(
+        mp_metric, mp_entropy, (0.0, 1.0), 0.1, [q1, q2]; constant_metric = true)
+    @test isconstantbracket(ens_diss_cm) === false
+    @test isconstantmetric(ens_diss_cm) === true
 
     ens_params = [(γ = 0.7, α = 1.9), (γ = 1.3, α = 0.5)]
     ens_diss_p = MetriplecticODEEnsemble(

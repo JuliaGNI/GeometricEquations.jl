@@ -110,7 +110,7 @@ $(metriplectic_ode_equations)
 ### Parameters
 
 * `constP::Bool`: `true` when the Poisson structure `P` is present and constant, exposed via `isconstantbracket`
-* `constG::Bool`: `true` when the metric operator `G` is constant
+* `constG::Bool`: `true` when the metric operator `G` is constant, exposed via `isconstantmetric`
 * `pType <: OptionalCallable`: type of `poisson`
 * `mType <: Callable`: type of `metric`
 * `hamType <: OptionalCallable`: type of `hamiltonian`
@@ -294,11 +294,9 @@ function MetriplecticODE(
         constant_metric, invariants, parameters, periodicity)
 end
 
-_isconstantmetric(::MetriplecticODE{constP, constG}) where {constP, constG} = constG
-
 function Base.:(==)(e1::MetriplecticODE, e2::MetriplecticODE)
     isconstantbracket(e1) == isconstantbracket(e2) &&
-        _isconstantmetric(e1) == _isconstantmetric(e2) &&
+        isconstantmetric(e1) == isconstantmetric(e2) &&
         e1.poisson == e2.poisson &&
         e1.metric == e2.metric &&
         e1.hamiltonian == e2.hamiltonian &&
@@ -319,7 +317,7 @@ end
 
 function Base.isequal(e1::MetriplecticODE, e2::MetriplecticODE)
     isequal(isconstantbracket(e1), isconstantbracket(e2)) &&
-        isequal(_isconstantmetric(e1), _isconstantmetric(e2)) &&
+        isequal(isconstantmetric(e1), isconstantmetric(e2)) &&
         isequal(e1.poisson, e2.poisson) &&
         isequal(e1.metric, e2.metric) &&
         isequal(e1.hamiltonian, e2.hamiltonian) &&
@@ -341,7 +339,7 @@ end
 function Base.hash(e::MetriplecticODE, h::UInt)
     h = hash(:MetriplecticODE, h)
     h = hash(isconstantbracket(e), h)
-    h = hash(_isconstantmetric(e), h)
+    h = hash(isconstantmetric(e), h)
     h = hash(e.poisson, h)
     h = hash(e.metric, h)
     h = hash(e.hamiltonian, h)
@@ -388,6 +386,8 @@ function isconstantbracket(::MetriplecticODE{
     false
 end
 
+isconstantmetric(::MetriplecticODE{constP, constG}) where {constP, constG} = constG
+
 function hasvectorfield(::MetriplecticODE{
         constP, constG, pType, mType, hamType, entType,
         gradHType, gradSType,
@@ -429,7 +429,7 @@ function Base.show(io::IO, equation::MetriplecticODE)
         print(io, " Hamiltonian: H = ", equation.hamiltonian, "\n")
     end
     print(io, " Metric bracket: G = ", equation.metric,
-        " (constant = ", _isconstantmetric(equation), ")\n")
+        " (constant = ", isconstantmetric(equation), ")\n")
     print(io, " Entropy: S = ", equation.entropy, "\n")
     if hasvectorfield(equation)
         print(io, " Vector field: v = ", equation.v, "\n")

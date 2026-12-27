@@ -179,6 +179,7 @@ haspoisson(::GeometricEquation) = false
 hasmetric(::GeometricEquation) = false
 hasentropy(::GeometricEquation) = false
 isconstantbracket(::GeometricEquation) = false
+isconstantmetric(::GeometricEquation) = false
 
 function GeometricBase.datatype(equ::GeometricEquation, ics::NamedTuple)
     error("datatype(::GeometricEquation, ::NamedTuple) not implemented for ", typeof(equ), ".")

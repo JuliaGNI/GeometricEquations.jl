@@ -72,7 +72,7 @@ export noise, noisedims
 export hassolution, hasvectorfield, hasinitialguess, hasprimary, hassecondary,
        hasinvariants, hasparameters, hasperiodicity,
        hashamiltonian, haslagrangian,
-       haspoisson, hasmetric, hasentropy, isconstantbracket
+       haspoisson, hasmetric, hasentropy, isconstantbracket, isconstantmetric
 
 include("utils.jl")
 
