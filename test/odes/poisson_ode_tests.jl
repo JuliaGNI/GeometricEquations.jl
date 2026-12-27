@@ -110,10 +110,12 @@ end
     for sym in (
         :PoissonODE, :PoissonODEProblem, :PoissonODEEnsemble,
         :MetriplecticODE, :MetriplecticODEProblem, :MetriplecticODEEnsemble,
-        :haspoisson, :hasmetric, :hasentropy, :isconstantbracket
+        :haspoisson, :hasmetric, :hasentropy, :isconstantbracket, :isconstantmetric
     )
         @test Base.isexported(GeometricEquations, sym)
+        @test sym in names(GeometricEquations)
     end
+    @test !isdefined(GeometricEquations, :_isconstantmetric)
 
     @test PoissonODE <: AbstractEquationODE
     @test MetriplecticODE <: AbstractEquationODE
@@ -126,12 +128,14 @@ end
     @test !hasmetric(ode)
     @test !hasentropy(ode)
     @test !isconstantbracket(ode)
+    @test isconstantmetric(ode) === false
 
     ode_prob = ODEProblem((v, t, q, p) -> (v .= q), (0.0, 1.0), 0.1, [1.0, 2.0])
     @test !haspoisson(ode_prob)
     @test !hasmetric(ode_prob)
     @test !hasentropy(ode_prob)
     @test !isconstantbracket(ode_prob)
+    @test isconstantmetric(ode_prob) === false
 end
 
 @testset "$(rpad("PoissonODE Gradient-Free Mode and functions Contract", 80))" begin
@@ -145,6 +149,7 @@ end
     @test hasmetric(equ) === false
     @test hasentropy(equ) === false
     @test isconstantbracket(equ) === false
+    @test isconstantmetric(equ) === false
     @test hasvectorfield(equ) === false
     @test hasinitialguess(equ) === false
     @test hassolution(equ) === false
@@ -158,6 +163,7 @@ end
     @test hasmetric(prob) === false
     @test hasentropy(prob) === false
     @test isconstantbracket(prob) === false
+    @test isconstantmetric(prob) === false
     @test hasvectorfield(prob) === false
     @test hasinitialguess(prob) === false
 
@@ -340,6 +346,8 @@ end
 
     @test isconstantbracket(equ) === true
     @test isconstantbracket(prob) === true
+    @test isconstantmetric(equ) === false
+    @test isconstantmetric(prob) === false
     @test haspoisson(equ) === true
     @test hashamiltonian(equ) === true
     @test hasvectorfield(equ) === true
@@ -905,6 +913,7 @@ end
     @test haspoisson(ens) === true
     @test hashamiltonian(ens) === true
     @test !isconstantbracket(ens)
+    @test isconstantmetric(ens) === false
     @test ens == PoissonODEEnsemble(
         lv_poisson, lv_hamiltonian, (0.0, 1.0), 0.1, ics_sva; ∇H = lv_gradH)
     @test ens == PoissonODEEnsemble(
@@ -918,6 +927,7 @@ end
     S = [0.0 1.5; -1.5 0.0]
     ens_c = PoissonODEEnsemble(S, lv_hamiltonian, (0.0, 1.0), 0.1, ics_arr; ∇H = lv_gradH)
     @test isconstantbracket(ens_c) === true
+    @test isconstantmetric(ens_c) === false
     @test length(collect(ens_c)) == 2
 
     # Ensemble with per-sample parameters vector

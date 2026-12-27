@@ -41,6 +41,7 @@ Equations have several traits:
 | `hasmetric(::GeometricEquation)`     |               |
 | `hasentropy(::GeometricEquation)`    |               |
 | `isconstantbracket(::GeometricEquation)` |           |
+| `isconstantmetric(::GeometricEquation)`  |           |
 
 Equations should implement some convenience functions for accessing their data:
 
