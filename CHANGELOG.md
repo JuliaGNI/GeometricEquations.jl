@@ -12,6 +12,23 @@ here: the record of that history is `git log` and the tags. It is named as a gap
 reconstructed, because a changelog assembled after the fact loses exactly the reasoning that
 makes it worth keeping.
 
+## [0.21.11] — 2026-12-27
+
+### New Features
+
+- **Add `PoissonODE` and `MetriplecticODE` equation, problem, and ensemble types.** Non-canonical
+  Hamiltonian (`PoissonODE`, `PoissonODEProblem`, `PoissonODEEnsemble`) and metriplectic
+  (`MetriplecticODE`, `MetriplecticODEProblem`, `MetriplecticODEEnsemble`) systems support
+  matrix-free bracket actions or constant square finite `AbstractMatrix` brackets, optional
+  gradients and auto-derived vector fields (in the Morrison sign convention q̇ = P ∇H + G ∇S,
+  including purely dissipative `MetriplecticODE` flows), optional analytic derivative hooks,
+  `ODEProblem` conversion, and the exported traits `haspoisson`, `hasmetric`, `hasentropy`, and
+  `isconstantbracket`.
+- **Export `isconstantmetric` trait for equations and problems.** `isconstantmetric` defaults to
+  `false` on `GeometricEquation`, forwards from `GeometricProblem` (including `EquationProblem` and
+  `EnsembleProblem`) to its underlying equation, and returns the constant-metric flag on
+  `MetriplecticODE`.
+
 ## [0.21.10] — 2026-12-25
 
 ### Added
