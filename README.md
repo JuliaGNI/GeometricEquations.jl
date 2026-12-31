@@ -55,7 +55,7 @@ Query equation and problem structure with trait functions:
 - `hasinvariants`, `hasparameters`, `hasperiodicity`
 - `hashamiltonian`, `haslagrangian`, `haspoisson`, `hasmetric`, `hasentropy`, `isconstantbracket`, `isconstantmetric`
 
-Inspect problem and equation data with `equation`, `functions`, `solutions`, `initialguess`, `invariants`, `parameters`, `periodicity`, `timespan`, `timestep`, `initialstate`, `initial_conditions`, `ntime`, `nsamples`, and `compute_vectorfields!`. State and algebraic variables use `StateVariable` and `AlgebraicVariable`, and absent optional metadata uses the sentinel types `NullInvariants`, `NullParameters`, and `NullPeriodicity`.
+Inspect problem and equation data with `equation`, `functions`, `solutions`, `initialguess`, `invariants`, `parameters`, `periodicity`, `timespan`, `timestep`, `initialstate`, `initial_conditions`, `ntime`, and `nsamples`, and populate a state's vector fields in place with `compute_vectorfields!`. State and algebraic variables use `StateVariable` and `AlgebraicVariable`, and absent optional metadata uses the sentinel types `NullInvariants`, `NullParameters`, and `NullPeriodicity`.
 
 ## Quick Start
 
